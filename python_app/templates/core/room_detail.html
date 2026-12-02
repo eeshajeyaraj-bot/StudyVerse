@@ -1,0 +1,3 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>{{ room.name }} | StudyVerse</title></head>
+<body><main><h1>{{ room.name }}</h1><p>{{ room.subject }}</p><section aria-label="Room messages">{% for message in messages_list %}<article><strong>{{ message.sender.username }}</strong> <small>{{ message.created_at }}</small><p>{{ message.body|linebreaksbr }}</p></article>{% empty %}<p>No messages yet.</p>{% endfor %}</section><form method="post">{% csrf_token %}<label>Message <textarea name="body" maxlength="5000" required></textarea></label><button type="submit">Send</button></form><a href="{% url 'rooms' %}">All rooms</a></main></body></html>
