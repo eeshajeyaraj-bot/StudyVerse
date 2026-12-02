@@ -5,6 +5,7 @@ from django.contrib.auth.decorators import login_required
 from django.contrib.auth.forms import UserCreationForm
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
+from django.utils.dateparse import parse_date
 from django.utils.text import slugify
 from django.views.decorators.http import require_POST
 from .models import (
@@ -132,7 +133,7 @@ def stop_timer(request):
 def calendar(request):
     if request.method == "POST":
         title = request.POST.get("title", "").strip()
-        event_date = request.POST.get("event_date", "").strip()
+        event_date = parse_date(request.POST.get("event_date", "").strip())
         if title and event_date:
             CalendarEvent.objects.create(
                 user=request.user,
@@ -141,7 +142,7 @@ def calendar(request):
                 details=request.POST.get("details", "").strip(),
             )
             return redirect("calendar")
-        messages.error(request, "Enter an event title and date.")
+        messages.error(request, "Enter a valid event title and date.")
     return render(request, "core/calendar.html", {
         "events": CalendarEvent.objects.filter(user=request.user, event_date__gte=date.today()),
     })
