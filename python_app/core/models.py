@@ -39,3 +39,64 @@ class RoomMessage(models.Model):
 
     class Meta:
         ordering = ["created_at"]
+
+
+
+class StudyTask(models.Model):
+    PRIORITIES = [("low", "Low"), ("medium", "Medium"), ("high", "High")]
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="study_tasks")
+    title = models.CharField(max_length=160)
+    subject = models.CharField(max_length=80, blank=True)
+    due_date = models.DateField(null=True, blank=True)
+    priority = models.CharField(max_length=10, choices=PRIORITIES, default="medium")
+    is_completed = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["is_completed", "due_date", "-created_at"]
+
+
+class StudySession(models.Model):
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="study_sessions")
+    subject = models.CharField(max_length=80, blank=True)
+    started_at = models.DateTimeField()
+    ended_at = models.DateTimeField(null=True, blank=True)
+    notes = models.CharField(max_length=250, blank=True)
+
+    @property
+    def duration_minutes(self):
+        if not self.ended_at:
+            return 0
+        return max(0, int((self.ended_at - self.started_at).total_seconds() // 60))
+
+
+class CalendarEvent(models.Model):
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="calendar_events")
+    title = models.CharField(max_length=160)
+    event_date = models.DateField()
+    details = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["event_date", "title"]
+
+
+class Flashcard(models.Model):
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="flashcards")
+    subject = models.CharField(max_length=80, blank=True)
+    question = models.TextField()
+    answer = models.TextField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+
+class StudyNotification(models.Model):
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="study_notifications")
+    message = models.CharField(max_length=250)
+    is_read = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
