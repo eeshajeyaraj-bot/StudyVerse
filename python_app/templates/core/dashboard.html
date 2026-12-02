@@ -1,0 +1,4 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Dashboard | StudyVerse</title></head>
+<body><header><h1>StudyVerse</h1><p>Welcome, {{ user.username }}.</p><nav><a href="{% url 'rooms' %}">Study rooms</a> · <form method="post" action="{% url 'logout' %}" style="display:inline">{% csrf_token %}<button type="submit">Log out</button></form></nav></header>
+<main><h2>Your study space</h2><p>You are a member of {{ room_count }} room(s).</p><h3>Your rooms</h3>{% for room in rooms %}<p><a href="{% url 'room_detail' room.id %}">{{ room.name }}</a> — {{ room.subject }}</p>{% empty %}<p>You have not joined a room yet.</p>{% endfor %}<a href="{% url 'rooms' %}">Browse or create a room</a></main></body></html>
