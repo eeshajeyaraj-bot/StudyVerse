@@ -1,0 +1,3 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Study rooms | StudyVerse</title></head>
+<body><main><h1>Study rooms</h1><form method="post">{% csrf_token %}<label>Room name <input name="name" maxlength="100" required></label><label>Subject <input name="subject" maxlength="80"></label><button type="submit">Create room</button></form>{% for room in rooms %}<p><a href="{% url 'room_detail' room.id %}">{{ room.name }}</a> — {{ room.subject }}</p>{% empty %}<p>No rooms yet. Create the first one.</p>{% endfor %}<a href="{% url 'dashboard' %}">Back to dashboard</a></main></body></html>
