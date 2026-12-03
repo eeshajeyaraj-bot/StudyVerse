@@ -1,0 +1,4 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Messages | StudyVerse</title></head><body><p><a href="{% url 'dashboard' %}">← Dashboard</a></p><h1>Private messages</h1>
+{% for person in conversation_users %}<p><a href="{% url 'conversation' person.id %}">{{ person.study_profile.display_name|default:person.username }} (@{{ person.username }})</a></p>{% empty %}<p>No conversations yet. Open Friends and message an accepted friend.</p>{% endfor %}
+</body></html>
