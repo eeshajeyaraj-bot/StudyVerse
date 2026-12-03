@@ -40,8 +40,6 @@ class RoomMessage(models.Model):
     class Meta:
         ordering = ["created_at"]
 
-
-
 class StudyTask(models.Model):
     PRIORITIES = [("low", "Low"), ("medium", "Medium"), ("high", "High")]
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="study_tasks")
@@ -54,7 +52,6 @@ class StudyTask(models.Model):
 
     class Meta:
         ordering = ["is_completed", "due_date", "-created_at"]
-
 
 class StudySession(models.Model):
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="study_sessions")
@@ -69,7 +66,6 @@ class StudySession(models.Model):
             return 0
         return max(0, int((self.ended_at - self.started_at).total_seconds() // 60))
 
-
 class CalendarEvent(models.Model):
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="calendar_events")
     title = models.CharField(max_length=160)
@@ -79,7 +75,6 @@ class CalendarEvent(models.Model):
 
     class Meta:
         ordering = ["event_date", "title"]
-
 
 class Flashcard(models.Model):
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="flashcards")
@@ -91,7 +86,6 @@ class Flashcard(models.Model):
     class Meta:
         ordering = ["-created_at"]
 
-
 class StudyNotification(models.Model):
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="study_notifications")
     message = models.CharField(max_length=250)
@@ -100,3 +94,33 @@ class StudyNotification(models.Model):
 
     class Meta:
         ordering = ["-created_at"]
+
+class FriendRequest(models.Model):
+    STATUS_CHOICES = [("pending", "Pending"), ("accepted", "Accepted"), ("rejected", "Rejected")]
+    from_user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="sent_study_friend_requests")
+    to_user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="received_study_friend_requests")
+    status = models.CharField(max_length=10, choices=STATUS_CHOICES, default="pending")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(fields=["from_user", "to_user"], name="unique_study_friend_request"),
+        ]
+
+    def __str__(self):
+        return f"{self.from_user} → {self.to_user} ({self.status})"
+
+class DirectMessage(models.Model):
+    sender = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="sent_study_messages")
+    recipient = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="received_study_messages")
+    body = models.TextField(max_length=5000)
+    is_read = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["created_at"]
+
+    def __str__(self):
+        return f"Message from {self.sender} to {self.recipient}"
