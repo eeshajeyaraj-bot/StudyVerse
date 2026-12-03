@@ -358,8 +358,6 @@ def attachment_download(request, message_type, message_id):
     inline = item.attachment_kind in {"image", "video", "audio"}
     response = FileResponse(item.attachment.open("rb"), content_type=content_type, as_attachment=not inline,
                             filename=item.attachment_name or "studyverse-upload")
-    if inline:
-        response["Content-Disposition"] = f'inline; filename="{Path(item.attachment_name).name}"'
     response["X-Content-Type-Options"] = "nosniff"
     return response
 
