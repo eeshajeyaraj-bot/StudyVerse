@@ -1,3 +1,71 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>{{ room.name }} | StudyVerse</title></head>
-<body><main><h1>{{ room.name }}</h1><p>{{ room.subject }}</p><section aria-label="Room messages">{% for message in messages_list %}<article><strong>{{ message.sender.username }}</strong> <small>{{ message.created_at }}</small><p>{{ message.body|linebreaksbr }}</p></article>{% empty %}<p>No messages yet.</p>{% endfor %}</section><form method="post">{% csrf_token %}<label>Message <textarea name="body" maxlength="5000" required></textarea></label><button type="submit">Send</button></form><a href="{% url 'rooms' %}">All rooms</a></main></body></html>
+<body>
+<main id="chat" data-chat-kind="room" data-chat-id="{{ room.id }}" data-current-user="{{ request.user.username }}">
+<p><a href="{% url 'rooms' %}">← All rooms</a> · <a href="{% url 'dashboard' %}">Dashboard</a></p>
+<h1>{{ room.name }}</h1><p>{{ room.subject }}</p>
+{% if messages %}{% for message in messages %}<p>{{ message }}</p>{% endfor %}{% endif %}
+<section id="message-list" aria-label="Room messages" aria-live="polite">
+{% for message in messages_list %}
+<article><strong>{{ message.sender.username }}</strong> <small>{{ message.created_at|date:"H:i" }}</small>
+{% if message.body %}<p>{{ message.body|linebreaksbr }}</p>{% endif %}
+{% if message.attachment %}
+{% if message.attachment_kind == "image" %}<p><a href="{% url 'attachment_download' 'room' message.id %}"><img src="{% url 'attachment_download' 'room' message.id %}" alt="{{ message.attachment_name }}" style="max-width:320px;max-height:240px"></a></p>
+{% elif message.attachment_kind == "video" %}<video controls preload="metadata" width="320" src="{% url 'attachment_download' 'room' message.id %}"></video>
+{% elif message.attachment_kind == "audio" %}<audio controls preload="metadata" src="{% url 'attachment_download' 'room' message.id %}"></audio>
+{% else %}<p><a href="{% url 'attachment_download' 'room' message.id %}">{{ message.attachment_name }}</a></p>{% endif %}
+{% endif %}</article>
+{% empty %}<p id="empty-state">No messages yet.</p>{% endfor %}
+</section>
+<form id="chat-form" method="post" enctype="multipart/form-data">{% csrf_token %}
+<p><label>Message <textarea name="body" maxlength="5000"></textarea></label></p>
+<p><label>Attach a file <input id="attachment" type="file" name="attachment" accept="image/*,video/mp4,video/webm,video/quicktime,audio/*,.pdf,.txt,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.csv"></label></p>
+<p><button type="button" id="record-voice">Record voice message</button> <span id="record-status" aria-live="polite"></span></p>
+<p><small>Maximum file size: 25 MB. Allowed: images, videos, audio and common documents.</small></p>
+<button type="submit">Send</button>
+</form><p id="connection-status" aria-live="polite">Connecting to live chat…</p>
+</main>
+<script>
+(() => {
+ const root=document.getElementById("chat"), list=document.getElementById("message-list");
+ const currentUser=root.dataset.currentUser, scheme=location.protocol==="https:"?"wss":"ws";
+ const socket=new WebSocket(`${scheme}://${location.host}/ws/rooms/${root.dataset.chatId}/`);
+ socket.onopen=()=>document.getElementById("connection-status").textContent="Live chat connected.";
+ socket.onclose=()=>document.getElementById("connection-status").textContent="Live chat disconnected. Refresh to reconnect.";
+ socket.onerror=()=>document.getElementById("connection-status").textContent="Live chat is unavailable right now.";
+ function addMessage(data){
+   if(data.sender===currentUser)return;
+   const article=document.createElement("article"), heading=document.createElement("strong"), time=document.createElement("small");
+   heading.textContent=data.sender+" "; time.textContent=data.created_at; article.append(heading,time);
+   if(data.body){const p=document.createElement("p");p.textContent=data.body;article.append(p);}
+   if(data.attachment_url){
+     const link=document.createElement("a");link.href=data.attachment_url;link.textContent=data.attachment_name||"Open attachment";
+     if(data.attachment_kind==="image"){const img=document.createElement("img");img.src=data.attachment_url;img.alt=data.attachment_name||"Shared image";img.style.maxWidth="320px";img.style.maxHeight="240px";link.textContent="";link.append(img);article.append(link);}
+     else if(data.attachment_kind==="video"||data.attachment_kind==="audio"){const media=document.createElement(data.attachment_kind);media.controls=true;media.src=data.attachment_url;media.preload="metadata";article.append(media);}
+     else article.append(link);
+   }
+   list.append(article);
+ }
+ socket.onmessage=(event)=>{try{addMessage(JSON.parse(event.data));}catch(error){}};
+ const recordButton=document.getElementById("record-voice"), fileInput=document.getElementById("attachment"), status=document.getElementById("record-status");
+ let recorder=null,chunks=[];
+ recordButton.addEventListener("click",async()=>{
+   if(recorder&&recorder.state==="recording"){recorder.stop();recordButton.textContent="Record voice message";return;}
+   if(!navigator.mediaDevices||!window.MediaRecorder){status.textContent="Voice recording is not supported in this browser.";return;}
+   try{
+     const stream=await navigator.mediaDevices.getUserMedia({audio:true});
+     recorder=new MediaRecorder(stream);chunks=[];
+     recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data);};
+     recorder.onstop=()=>{
+       const blob=new Blob(chunks,{type:recorder.mimeType||"audio/webm"});
+       const file=new File([blob],"voice-message.webm",{type:blob.type||"audio/webm"});
+       const transfer=new DataTransfer();transfer.items.add(file);fileInput.files=transfer.files;
+       stream.getTracks().forEach(track=>track.stop());
+       status.textContent="Voice message ready. Press Send to share it.";
+     };
+     recorder.start();recordButton.textContent="Stop recording";status.textContent="Recording…";
+   }catch(error){status.textContent="Microphone permission was not granted.";}
+ });
+})();
+</script>
+</body></html>
