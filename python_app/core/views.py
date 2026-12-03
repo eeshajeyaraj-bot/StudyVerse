@@ -35,14 +35,18 @@ def inspect_upload(upload):
     if not upload:
         return "", ""
     extension = Path(upload.name).suffix.lower().lstrip(".")
+    content_type = (getattr(upload, "content_type", "") or "").lower()
     if upload.size > MAX_UPLOAD_BYTES:
         raise ValueError("Files must be 25 MB or smaller.")
+    # WebM is used for both browser-recorded audio and video; use the MIME type to distinguish it.
+    if extension == "webm" and content_type.startswith("audio/"):
+        return "audio", Path(upload.name).name[:255]
+    if extension == "webm" and content_type.startswith("video/"):
+        return "video", Path(upload.name).name[:255]
     for kind, extensions in ALLOWED_UPLOADS.items():
         if extension in extensions:
-            if kind in {"image", "video", "audio"}:
-                content_type = (getattr(upload, "content_type", "") or "").lower()
-                if content_type and not content_type.startswith(kind + "/"):
-                    raise ValueError("The file type does not match its extension.")
+            if kind in {"image", "video", "audio"} and content_type and not content_type.startswith(kind + "/"):
+                raise ValueError("The file type does not match its extension.")
             return kind, Path(upload.name).name[:255]
     raise ValueError("This file type is not allowed. Try an image, video, audio file, PDF or common document.")
 
