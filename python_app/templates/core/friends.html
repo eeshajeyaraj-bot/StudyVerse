@@ -1,0 +1,9 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Friends | StudyVerse</title></head><body>
+<p><a href="{% url 'dashboard' %}">← Dashboard</a></p><h1>Friends</h1>
+{% if messages %}{% for message in messages %}<p>{{ message }}</p>{% endfor %}{% endif %}
+<h2>Find a friend</h2><form method="post">{% csrf_token %}<label>Username <input name="username" required maxlength="150"></label><button type="submit">Send request</button></form>
+<h2>Your friends</h2>{% for person in friend_users %}<p>{{ person.study_profile.avatar_emoji|default:"📚" }} {{ person.study_profile.display_name|default:person.username }} (@{{ person.username }}) — <a href="{% url 'conversation' person.id %}">Message</a></p>{% empty %}<p>No friends yet. Send a request using their username.</p>{% endfor %}
+<h2>Incoming requests</h2>{% for item in incoming_requests %}<p>{{ item.from_user.username }} <form method="post" action="{% url 'respond_friend_request' item.id 'accept' %}" style="display:inline">{% csrf_token %}<button>Accept</button></form> <form method="post" action="{% url 'respond_friend_request' item.id 'reject' %}" style="display:inline">{% csrf_token %}<button>Decline</button></form></p>{% empty %}<p>No incoming requests.</p>{% endfor %}
+<h2>Sent requests</h2>{% for item in outgoing_requests %}<p>{{ item.to_user.username }} — Waiting for response</p>{% empty %}<p>No pending sent requests.</p>{% endfor %}
+</body></html>
