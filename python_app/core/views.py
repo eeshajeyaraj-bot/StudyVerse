@@ -51,6 +51,23 @@ def inspect_upload(upload):
     raise ValueError("This file type is not allowed. Try an image, video, audio file, PDF or common document.")
 
 
+def ensure_study_profile(user):
+    profile = StudyProfile.objects.filter(user=user).first()
+    if profile:
+        return profile
+    base = slugify(user.username)[:25] or f"user-{user.pk}"
+    candidate = base
+    suffix = 1
+    while StudyProfile.objects.filter(username=candidate).exists():
+        candidate = f"{base}-{suffix}"
+        suffix += 1
+    profile, _ = StudyProfile.objects.get_or_create(
+        user=user,
+        defaults={"username": candidate, "display_name": user.username},
+    )
+    return profile
+
+
 def broadcast_chat(group_name, payload):
     layer = get_channel_layer()
     async_to_sync(layer.group_send)(group_name, {"type": "chat.event", "payload": payload})
@@ -62,6 +79,7 @@ def home(request):
 
 @login_required
 def dashboard(request):
+    ensure_study_profile(request.user)
     active_session = StudySession.objects.filter(user=request.user, ended_at__isnull=True).first()
     return render(request, "core/dashboard.html", {
         "rooms": request.user.study_rooms.all()[:6],
@@ -271,6 +289,8 @@ def friends(request):
         Q(from_user=request.user) | Q(to_user=request.user), status="accepted"
     ).select_related("from_user", "to_user")
     friend_users = [item.to_user if item.from_user_id == request.user.id else item.from_user for item in accepted]
+    for friend_user in friend_users:
+        ensure_study_profile(friend_user)
     incoming = FriendRequest.objects.filter(to_user=request.user, status="pending").select_related("from_user")
     outgoing = FriendRequest.objects.filter(from_user=request.user, status="pending").select_related("to_user")
     return render(request, "core/friends.html", {
@@ -301,7 +321,10 @@ def inbox(request):
     for item in own_messages:
         other = item.recipient if item.sender_id == request.user.id else item.sender
         message_users[other.pk] = other
-    return render(request, "core/messages.html", {"conversation_users": list(message_users.values())})
+    conversation_users = list(message_users.values())
+    for person in conversation_users:
+        ensure_study_profile(person)
+    return render(request, "core/messages.html", {"conversation_users": conversation_users})
 
 
 @login_required
@@ -364,11 +387,7 @@ def attachment_download(request, message_type, message_id):
 
 @login_required
 def profile(request):
-    profile_obj, _ = StudyProfile.objects.get_or_create(
-        user=request.user,
-        defaults={"username": slugify(request.user.username)[:30] or f"user-{request.user.pk}",
-                  "display_name": request.user.username},
-    )
+    profile_obj = ensure_study_profile(request.user)
     if request.method == "POST":
         display_name = request.POST.get("display_name", "").strip()
         avatar = request.POST.get("avatar_emoji", "").strip()
