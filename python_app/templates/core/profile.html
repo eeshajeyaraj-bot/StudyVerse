@@ -1,0 +1,5 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Profile | StudyVerse</title></head><body><p><a href="{% url 'dashboard' %}">← Dashboard</a></p><h1>Your profile</h1>
+{% if messages %}{% for message in messages %}<p>{{ message }}</p>{% endfor %}{% endif %}
+<form method="post">{% csrf_token %}<p><label>Display name <input name="display_name" maxlength="80" value="{{ profile.display_name }}" required></label></p><p><label>Avatar emoji <input name="avatar_emoji" maxlength="12" value="{{ profile.avatar_emoji }}" required></label></p><p><label>Status <input name="status" maxlength="40" value="{{ profile.status }}"></label></p><button type="submit">Save profile</button></form><p>Username: @{{ user.username }} (cannot be changed here)</p>
+</body></html>
