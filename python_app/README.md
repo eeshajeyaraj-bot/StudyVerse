@@ -20,6 +20,14 @@ This Django implementation is being developed alongside the existing React/Supab
 
 Open `http://127.0.0.1:8000/`.
 
+## Run tests
+From the `python_app` folder, run:
+```bash
+python manage.py check
+python manage.py test core
+```
+The GitHub Actions workflow also runs migration generation, database migrations, Django checks and the core test suite on pushes to `python-rebuild`.
+
 Voice recording requires microphone permission and a secure browser context (localhost or HTTPS).
 
 ## Implemented so far
