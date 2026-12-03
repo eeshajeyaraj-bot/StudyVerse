@@ -1,10 +1,17 @@
+import mimetypes
 from datetime import date
+from pathlib import Path
+
+from asgiref.sync import async_to_sync
+from channels.layers import get_channel_layer
 from django.contrib import messages
 from django.contrib.auth import login, get_user_model
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.forms import UserCreationForm
 from django.db.models import Q
+from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from django.utils.dateparse import parse_date
 from django.utils.text import slugify
@@ -15,6 +22,34 @@ from .models import (
 )
 
 User = get_user_model()
+MAX_UPLOAD_BYTES = 25 * 1024 * 1024
+ALLOWED_UPLOADS = {
+    "image": {"png", "jpg", "jpeg", "gif", "webp"},
+    "video": {"mp4", "webm", "mov"},
+    "audio": {"mp3", "wav", "ogg", "m4a", "webm"},
+    "file": {"pdf", "txt", "doc", "docx", "ppt", "pptx", "xls", "xlsx", "csv"},
+}
+
+
+def inspect_upload(upload):
+    if not upload:
+        return "", ""
+    extension = Path(upload.name).suffix.lower().lstrip(".")
+    if upload.size > MAX_UPLOAD_BYTES:
+        raise ValueError("Files must be 25 MB or smaller.")
+    for kind, extensions in ALLOWED_UPLOADS.items():
+        if extension in extensions:
+            if kind in {"image", "video", "audio"}:
+                content_type = (getattr(upload, "content_type", "") or "").lower()
+                if content_type and not content_type.startswith(kind + "/"):
+                    raise ValueError("The file type does not match its extension.")
+            return kind, Path(upload.name).name[:255]
+    raise ValueError("This file type is not allowed. Try an image, video, audio file, PDF or common document.")
+
+
+def broadcast_chat(group_name, payload):
+    layer = get_channel_layer()
+    async_to_sync(layer.group_send)(group_name, {"type": "chat.event", "payload": payload})
 
 
 def home(request):
@@ -73,9 +108,25 @@ def room_detail(request, room_id):
     RoomMembership.objects.get_or_create(room=room, user=request.user)
     if request.method == "POST":
         body = request.POST.get("body", "").strip()
-        if body:
-            RoomMessage.objects.create(room=room, sender=request.user, body=body)
-            return redirect("room_detail", room_id=room.pk)
+        upload = request.FILES.get("attachment")
+        try:
+            kind, filename = inspect_upload(upload)
+            if body or upload:
+                item = RoomMessage.objects.create(
+                    room=room, sender=request.user, body=body[:5000],
+                    attachment=upload, attachment_name=filename, attachment_kind=kind,
+                )
+                broadcast_chat(f"room_{room.pk}", {
+                    "sender": request.user.username, "body": item.body,
+                    "attachment_kind": item.attachment_kind,
+                    "attachment_name": item.attachment_name,
+                    "attachment_url": reverse("attachment_download", args=["room", item.pk]) if item.attachment else "",
+                    "created_at": timezone.localtime(item.created_at).strftime("%H:%M"),
+                })
+                return redirect("room_detail", room_id=room.pk)
+            messages.error(request, "Write a message or choose a file.")
+        except ValueError as error:
+            messages.error(request, str(error))
     return render(request, "core/room_detail.html", {
         "room": room,
         "messages_list": room.messages.select_related("sender").all(),
@@ -230,10 +281,7 @@ def respond_friend_request(request, request_id, response):
     if response == "accept":
         friend_request.status = "accepted"
         friend_request.save(update_fields=["status", "updated_at"])
-        StudyNotification.objects.create(
-            user=friend_request.from_user,
-            message=f"{request.user.username} accepted your friend request.",
-        )
+        StudyNotification.objects.create(user=friend_request.from_user, message=f"{request.user.username} accepted your friend request.")
         messages.success(request, "Friend request accepted.")
     elif response == "reject":
         friend_request.status = "rejected"
@@ -259,16 +307,57 @@ def conversation(request, user_id):
         messages.error(request, "Private messages are available only between accepted friends.")
         return redirect("friends")
     thread = DirectMessage.objects.filter(
-        (Q(sender=request.user, recipient=other_user) | Q(sender=other_user, recipient=request.user))
+        Q(sender=request.user, recipient=other_user) | Q(sender=other_user, recipient=request.user)
     ).select_related("sender", "recipient")
     if request.method == "POST":
         body = request.POST.get("body", "").strip()
-        if body:
-            DirectMessage.objects.create(sender=request.user, recipient=other_user, body=body[:5000])
-            StudyNotification.objects.create(user=other_user, message=f"New private message from {request.user.username}.")
-        return redirect("conversation", user_id=other_user.pk)
+        upload = request.FILES.get("attachment")
+        try:
+            kind, filename = inspect_upload(upload)
+            if body or upload:
+                item = DirectMessage.objects.create(
+                    sender=request.user, recipient=other_user, body=body[:5000],
+                    attachment=upload, attachment_name=filename, attachment_kind=kind,
+                )
+                StudyNotification.objects.create(user=other_user, message=f"New message from {request.user.username}.")
+                low, high = sorted([request.user.pk, other_user.pk])
+                broadcast_chat(f"dm_{low}_{high}", {
+                    "sender": request.user.username, "body": item.body,
+                    "attachment_kind": item.attachment_kind,
+                    "attachment_name": item.attachment_name,
+                    "attachment_url": reverse("attachment_download", args=["direct", item.pk]) if item.attachment else "",
+                    "created_at": timezone.localtime(item.created_at).strftime("%H:%M"),
+                })
+                return redirect("conversation", user_id=other_user.pk)
+            messages.error(request, "Write a message or choose a file.")
+        except ValueError as error:
+            messages.error(request, str(error))
     thread.filter(sender=other_user, recipient=request.user, is_read=False).update(is_read=True)
     return render(request, "core/conversation.html", {"other_user": other_user, "thread": thread})
+
+
+@login_required
+def attachment_download(request, message_type, message_id):
+    if message_type == "room":
+        item = get_object_or_404(RoomMessage.objects.select_related("room"), pk=message_id)
+        if not RoomMembership.objects.filter(room=item.room, user=request.user).exists():
+            raise Http404
+    elif message_type == "direct":
+        item = get_object_or_404(DirectMessage.objects.select_related("sender", "recipient"), pk=message_id)
+        if request.user.pk not in (item.sender_id, item.recipient_id) or not are_friends(item.sender, item.recipient):
+            raise Http404
+    else:
+        raise Http404
+    if not item.attachment:
+        raise Http404
+    content_type = mimetypes.guess_type(item.attachment_name or item.attachment.name)[0] or "application/octet-stream"
+    inline = item.attachment_kind in {"image", "video", "audio"}
+    response = FileResponse(item.attachment.open("rb"), content_type=content_type, as_attachment=not inline,
+                            filename=item.attachment_name or "studyverse-upload")
+    if inline:
+        response["Content-Disposition"] = f'inline; filename="{Path(item.attachment_name).name}"'
+    response["X-Content-Type-Options"] = "nosniff"
+    return response
 
 
 @login_required
