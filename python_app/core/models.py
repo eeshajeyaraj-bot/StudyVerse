@@ -34,7 +34,10 @@ class RoomMembership(models.Model):
 class RoomMessage(models.Model):
     room = models.ForeignKey(StudyRoom, on_delete=models.CASCADE, related_name="messages")
     sender = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
-    body = models.TextField(max_length=5000)
+    body = models.TextField(max_length=5000, blank=True)
+    attachment = models.FileField(upload_to="study_uploads/rooms/", null=True, blank=True)
+    attachment_name = models.CharField(max_length=255, blank=True)
+    attachment_kind = models.CharField(max_length=12, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -105,9 +108,7 @@ class FriendRequest(models.Model):
 
     class Meta:
         ordering = ["-created_at"]
-        constraints = [
-            models.UniqueConstraint(fields=["from_user", "to_user"], name="unique_study_friend_request"),
-        ]
+        constraints = [models.UniqueConstraint(fields=["from_user", "to_user"], name="unique_study_friend_request")]
 
     def __str__(self):
         return f"{self.from_user} → {self.to_user} ({self.status})"
@@ -115,7 +116,10 @@ class FriendRequest(models.Model):
 class DirectMessage(models.Model):
     sender = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="sent_study_messages")
     recipient = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="received_study_messages")
-    body = models.TextField(max_length=5000)
+    body = models.TextField(max_length=5000, blank=True)
+    attachment = models.FileField(upload_to="study_uploads/private/", null=True, blank=True)
+    attachment_name = models.CharField(max_length=255, blank=True)
+    attachment_kind = models.CharField(max_length=12, blank=True)
     is_read = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
 
