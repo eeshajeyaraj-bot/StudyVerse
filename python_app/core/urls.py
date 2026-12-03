@@ -15,4 +15,9 @@ urlpatterns = [
     path("flashcards/", views.flashcards, name="flashcards"),
     path("notifications/", views.notifications, name="notifications"),
     path("analytics/", views.analytics, name="analytics"),
+    path("friends/", views.friends, name="friends"),
+    path("friends/requests/<int:request_id>/<str:response>/", views.respond_friend_request, name="respond_friend_request"),
+    path("messages/", views.inbox, name="inbox"),
+    path("messages/<int:user_id>/", views.conversation, name="conversation"),
+    path("profile/", views.profile, name="profile"),
 ]
