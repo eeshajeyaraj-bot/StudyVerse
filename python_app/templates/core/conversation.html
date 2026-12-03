@@ -1,0 +1,5 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Chat | StudyVerse</title></head><body><p><a href="{% url 'inbox' %}">← Messages</a> · <a href="{% url 'friends' %}">Friends</a></p><h1>Conversation with {{ other_user.username }}</h1>
+<section>{% for item in thread %}<p><strong>{{ item.sender.username }}:</strong> {{ item.body }} <small>{{ item.created_at|date:"M d, H:i" }}</small></p>{% empty %}<p>No messages yet. Start the conversation.</p>{% endfor %}</section>
+<form method="post">{% csrf_token %}<label>Message <textarea name="body" maxlength="5000" required></textarea></label><button type="submit">Send</button></form>
+</body></html>
