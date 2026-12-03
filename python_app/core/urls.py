@@ -20,4 +20,5 @@ urlpatterns = [
     path("messages/", views.inbox, name="inbox"),
     path("messages/<int:user_id>/", views.conversation, name="conversation"),
     path("profile/", views.profile, name="profile"),
+    path("attachments/<str:message_type>/<int:message_id>/", views.attachment_download, name="attachment_download"),
 ]
