@@ -34,6 +34,13 @@ class StudyVerseChatTests(TestCase):
         self.assertEqual(response.status_code, 302)
         self.assertIn(reverse("login"), response.url)
 
+    def test_dashboard_creates_missing_profile(self):
+        new_user = User.objects.create_user(username="newstudent", password="TestPassword!234")
+        self.client.force_login(new_user)
+        response = self.client.get(reverse("dashboard"))
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(StudyProfile.objects.filter(user=new_user).exists())
+
     def test_room_page_and_text_message(self):
         self.login_alice()
         response = self.client.post(
