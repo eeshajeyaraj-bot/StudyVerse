@@ -50,6 +50,19 @@ class StudyVerseChatTests(TestCase):
         self.assertRedirects(response, reverse("room_detail", args=[self.room.pk]))
         self.assertTrue(RoomMessage.objects.filter(room=self.room, sender=self.alice, body="Hello study group").exists())
 
+    def test_room_membership_requires_an_explicit_join(self):
+        RoomMessage.objects.create(room=self.room, sender=self.alice, body="Members only")
+        self.client.force_login(self.bob)
+        response = self.client.get(reverse("room_detail", args=[self.room.pk]))
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(response, "Members only")
+        self.assertFalse(RoomMembership.objects.filter(room=self.room, user=self.bob).exists())
+
+        response = self.client.post(reverse("room_detail", args=[self.room.pk]), {"action": "join"})
+        self.assertRedirects(response, reverse("room_detail", args=[self.room.pk]))
+        self.assertTrue(RoomMembership.objects.filter(room=self.room, user=self.bob).exists())
+        self.assertContains(self.client.get(reverse("room_detail", args=[self.room.pk])), "Members only")
+
     def test_room_attachment_is_only_served_to_room_members(self):
         self.login_alice()
         upload = SimpleUploadedFile("notes.txt", b"study notes", content_type="text/plain")
@@ -62,9 +75,6 @@ class StudyVerseChatTests(TestCase):
         self.assertEqual(self.client.get(reverse("attachment_download", args=["room", item.pk])).status_code, 200)
 
         self.client.force_login(self.bob)
-        # Opening a room currently adds the logged-in user as a member, so the download
-        # check is performed before visiting the room page.
-        RoomMembership.objects.filter(room=self.room, user=self.bob).delete()
         response = self.client.get(reverse("attachment_download", args=["room", item.pk]))
         self.assertEqual(response.status_code, 404)
 
@@ -105,6 +115,25 @@ class StudyVerseChatTests(TestCase):
             self.client.get(reverse("attachment_download", args=["direct", item.pk])).status_code,
             404,
         )
+
+    def test_rejected_friend_request_can_be_sent_again_in_reverse_direction(self):
+        FriendRequest.objects.create(from_user=self.bob, to_user=self.alice, status="rejected")
+        self.login_alice()
+        response = self.client.post(reverse("friends"), {"username": "bob"})
+        self.assertRedirects(response, reverse("friends"))
+        request = FriendRequest.objects.get()
+        self.assertEqual(request.from_user, self.alice)
+        self.assertEqual(request.to_user, self.bob)
+        self.assertEqual(request.status, "pending")
+
+    def test_invalid_task_date_and_priority_do_not_crash_or_save(self):
+        self.login_alice()
+        response = self.client.post(reverse("tasks"), {
+            "title": "Revise Python", "due_date": "not-a-date", "priority": "urgent-ish",
+        })
+        self.assertEqual(response.status_code, 200)
+        from .models import StudyTask
+        self.assertFalse(StudyTask.objects.filter(user=self.alice).exists())
 
     def test_friend_request_acceptance_enables_private_chat(self):
         self.login_alice()
