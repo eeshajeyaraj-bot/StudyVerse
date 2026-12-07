@@ -37,7 +37,11 @@ Voice recording requires microphone permission and a secure browser context (loc
 - Study rooms with explicit join actions, membership-protected messages and attachments
 - Personal tasks with due dates, priorities and completion state
 - Study timer sessions with start/finish and stored duration
-- Calendar events and personal flashcards
+- Calendar events and personal flashcards with due dates, review ratings and spaced-repetition intervals
+- Exam planner with exam dates, syllabus topics, topic completion and calendar integration
+- Private subject notes with create, edit, delete and full-text keyword search
+- Daily study goal, today progress summary and browser-persisted dark mode
+- Responsive shared layout and student-first dashboard with quick-start actions
 - Notifications list and mark-as-read action
 - Basic analytics calculated from saved sessions and tasks
 - Friend search, friend requests, accept/decline/retry and private one-to-one messages
@@ -63,10 +67,10 @@ Voice recording requires microphone permission and a secure browser context (loc
 - File previews, upload progress and media management/deletion
 - Richer privacy, account and appearance settings
 - More complete notifications and preferences
-- Study timer enhancements and session history filters
-- Analytics charts and date-range filters
+- Forgiving streak tracking and richer weekly analytics charts
+- Exam-plan editing and automatic daily task breakdown from syllabus
 - Calendar editing/deletion and richer views
-- Flashcard study/review mode, decks and progress tracking
+- Flashcard decks, import/export and more advanced review scheduling
 - Study assistant integration
 - Automated tests, deployment configuration and accessibility/UI styling
 
