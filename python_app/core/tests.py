@@ -6,7 +6,8 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings
 from django.urls import reverse
 
-from .models import DirectMessage, FriendRequest, RoomMembership, RoomMessage, StudyProfile, StudyRoom
+from django.utils import timezone
+from .models import (CalendarEvent, DirectMessage, Exam, Flashcard, FriendRequest, RoomMembership, RoomMessage, StudyNote, StudyProfile, StudyRoom, SyllabusTopic)
 
 User = get_user_model()
 
@@ -146,3 +147,43 @@ class StudyVerseChatTests(TestCase):
         request.refresh_from_db()
         self.assertEqual(request.status, "accepted")
         self.assertEqual(self.client.get(reverse("conversation", args=[self.alice.pk])).status_code, 200)
+
+
+class StudentToolsTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(username="student", password="TestPassword!234")
+        StudyProfile.objects.create(user=self.user, username="student", display_name="Student")
+        self.client.force_login(self.user)
+
+    def test_exam_and_syllabus_topics_are_saved_and_add_calendar_event(self):
+        exam_day = timezone.localdate() + timezone.timedelta(days=20)
+        response = self.client.post(reverse("exams"), {
+            "title": "Semester exam", "subject": "Physics", "exam_date": exam_day.isoformat(),
+            "topics": "Motion\\nWaves\\nOptics",
+        })
+        self.assertRedirects(response, reverse("exams"))
+        exam = Exam.objects.get(user=self.user)
+        self.assertEqual(exam.topics.count(), 3)
+        self.assertTrue(CalendarEvent.objects.filter(user=self.user, event_date=exam_day).exists())
+
+    def test_flashcard_review_schedules_next_review(self):
+        card = Flashcard.objects.create(user=self.user, question="Q", answer="A")
+        response = self.client.post(reverse("review_flashcard", args=[card.pk]), {"rating": "good"})
+        self.assertRedirects(response, reverse("flashcards"))
+        card.refresh_from_db()
+        self.assertEqual(card.repetitions, 1)
+        self.assertEqual(card.due_date, timezone.localdate() + timezone.timedelta(days=4))
+
+    def test_notes_search_is_private(self):
+        note = StudyNote.objects.create(user=self.user, title="Electrochemistry", subject="Chemistry", content="Cell potential")
+        other = User.objects.create_user(username="other", password="TestPassword!234")
+        StudyNote.objects.create(user=other, title="Private note", content="Electrochemistry")
+        response = self.client.get(reverse("notes"), {"q": "Electrochemistry"})
+        self.assertContains(response, note.title)
+        self.assertNotContains(response, "Private note")
+
+    def test_daily_goal_rejects_zero(self):
+        response = self.client.post(reverse("study_settings"), {"daily_goal_minutes": "0"})
+        self.assertEqual(response.status_code, 200)
+        self.user.study_profile.refresh_from_db()
+        self.assertEqual(self.user.study_profile.daily_goal_minutes, 60)
