@@ -5,6 +5,7 @@
 <p><a href="{% url 'rooms' %}">← All rooms</a> · <a href="{% url 'dashboard' %}">Dashboard</a></p>
 <h1>{{ room.name }}</h1><p>{{ room.subject }}</p>
 {% if messages %}{% for message in messages %}<p>{{ message }}</p>{% endfor %}{% endif %}
+{% if is_member %}
 <section id="message-list" aria-label="Room messages" aria-live="polite">
 {% for message in messages_list %}
 <article><strong>{{ message.sender.username }}</strong> <small>{{ message.created_at|date:"H:i" }}</small>
@@ -24,10 +25,15 @@
 <p><small>Maximum file size: 25 MB. Allowed: images, videos, audio and common documents.</small></p>
 <button type="submit">Send</button>
 </form><p id="connection-status" aria-live="polite">Connecting to live chat…</p>
+{% else %}
+<p>You need to join this study room before you can read or send messages.</p>
+<form method="post">{% csrf_token %}<input type="hidden" name="action" value="join"><button type="submit">Join room</button></form>
+{% endif %}
 </main>
 <script>
 (() => {
  const root=document.getElementById("chat"), list=document.getElementById("message-list");
+ if(!list)return;
  const currentUser=root.dataset.currentUser, scheme=location.protocol==="https:"?"wss":"ws";
  const socket=new WebSocket(`${scheme}://${location.host}/ws/rooms/${root.dataset.chatId}/`);
  socket.onopen=()=>document.getElementById("connection-status").textContent="Live chat connected.";
