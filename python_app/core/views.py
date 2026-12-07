@@ -247,6 +247,7 @@ def flashcards(request):
     due_cards = Flashcard.objects.filter(user=request.user, due_date__lte=timezone.localdate())
     return render(request, "core/flashcards.html", {
         "cards": Flashcard.objects.filter(user=request.user), "due_cards": due_cards, "due_count": due_cards.count(),
+        "review_choices": [("again", "Again"), ("hard", "Hard"), ("good", "Good"), ("easy", "Easy")],
     })
 
 
