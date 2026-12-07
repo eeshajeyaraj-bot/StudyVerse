@@ -204,3 +204,21 @@ class StudentToolsTests(TestCase):
         profile.refresh_from_db()
         self.assertEqual(profile.streak_count, 4)
         self.assertEqual(profile.last_study_date, timezone.localdate())
+
+    def test_syllabus_completion_updates_generated_task(self):
+        exam = Exam.objects.create(user=self.user, title="Unit test", subject="Math", exam_date=timezone.localdate() + timezone.timedelta(days=5))
+        task = StudyTask.objects.create(user=self.user, title="Study: Algebra", subject="Math", due_date=exam.exam_date)
+        topic = SyllabusTopic.objects.create(exam=exam, title="Algebra", study_task=task)
+        response = self.client.post(reverse("toggle_syllabus_topic", args=[topic.pk]))
+        self.assertRedirects(response, reverse("exams"))
+        task.refresh_from_db()
+        self.assertTrue(task.is_completed)
+
+    def test_analytics_page_renders_weekly_summary(self):
+        from .models import StudySession
+        now = timezone.now()
+        StudySession.objects.create(user=self.user, subject="Physics", started_at=now - timezone.timedelta(minutes=35), ended_at=now)
+        response = self.client.get(reverse("analytics"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Last 7 days")
+        self.assertContains(response, "35")
