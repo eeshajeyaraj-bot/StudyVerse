@@ -17,8 +17,8 @@ from django.utils.dateparse import parse_date
 from django.utils.text import slugify
 from django.views.decorators.http import require_POST
 from .models import (
-    CalendarEvent, DirectMessage, Flashcard, FriendRequest, RoomMembership,
-    RoomMessage, StudyNotification, StudyProfile, StudyRoom, StudySession, StudyTask,
+    CalendarEvent, DirectMessage, Exam, Flashcard, FriendRequest, RoomMembership,
+    RoomMessage, StudyNote, StudyNotification, StudyProfile, StudyRoom, StudySession, StudyTask, SyllabusTopic,
 )
 
 User = get_user_model()
@@ -80,16 +80,23 @@ def home(request):
 @login_required
 def dashboard(request):
     ensure_study_profile(request.user)
+    today = timezone.localdate()
     active_session = StudySession.objects.filter(user=request.user, ended_at__isnull=True).first()
+    today_minutes = sum(s.duration_minutes for s in StudySession.objects.filter(user=request.user, ended_at__date=today))
+    profile = ensure_study_profile(request.user)
+    next_exam = Exam.objects.filter(user=request.user, exam_date__gte=today).first()
     return render(request, "core/dashboard.html", {
         "rooms": request.user.study_rooms.all()[:6],
         "room_count": request.user.study_rooms.count(),
         "pending_tasks": StudyTask.objects.filter(user=request.user, is_completed=False).count(),
         "unread_notifications": StudyNotification.objects.filter(user=request.user, is_read=False).count(),
         "active_session": active_session,
-        "friend_count": FriendRequest.objects.filter(
-            Q(from_user=request.user) | Q(to_user=request.user), status="accepted"
-        ).count(),
+        "friend_count": FriendRequest.objects.filter(Q(from_user=request.user) | Q(to_user=request.user), status="accepted").count(),
+        "today_minutes": today_minutes, "daily_goal": profile.daily_goal_minutes,
+        "goal_percent": min(100, round(today_minutes / max(profile.daily_goal_minutes, 1) * 100)),
+        "next_exam": next_exam,
+        "due_cards": Flashcard.objects.filter(user=request.user, due_date__lte=today).count(),
+        "upcoming_tasks": StudyTask.objects.filter(user=request.user, is_completed=False, due_date__gte=today).order_by("due_date")[:4],
     })
 
 
@@ -233,13 +240,33 @@ def flashcards(request):
         question = request.POST.get("question", "").strip()
         answer = request.POST.get("answer", "").strip()
         if question and answer:
-            Flashcard.objects.create(
-                user=request.user, subject=request.POST.get("subject", "").strip()[:80],
-                question=question, answer=answer,
-            )
+            Flashcard.objects.create(user=request.user, subject=request.POST.get("subject", "").strip()[:80],
+                                     question=question[:2000], answer=answer[:2000])
             return redirect("flashcards")
         messages.error(request, "Both the question and answer are required.")
-    return render(request, "core/flashcards.html", {"cards": Flashcard.objects.filter(user=request.user)})
+    due_cards = Flashcard.objects.filter(user=request.user, due_date__lte=timezone.localdate())
+    return render(request, "core/flashcards.html", {
+        "cards": Flashcard.objects.filter(user=request.user), "due_cards": due_cards, "due_count": due_cards.count(),
+    })
+
+
+@login_required
+@require_POST
+def review_flashcard(request, card_id):
+    card = get_object_or_404(Flashcard, pk=card_id, user=request.user)
+    rating = request.POST.get("rating")
+    intervals = {"again": 1, "hard": 2, "good": 4, "easy": 7}
+    if rating not in intervals:
+        raise Http404
+    if rating == "again":
+        card.repetitions, card.interval_days = 0, 1
+    else:
+        card.repetitions += 1
+        card.interval_days = max(intervals[rating], card.interval_days * 2 if card.repetitions > 1 else intervals[rating])
+    card.due_date = timezone.localdate() + timezone.timedelta(days=card.interval_days)
+    card.last_reviewed_at = timezone.now()
+    card.save(update_fields=["repetitions", "interval_days", "due_date", "last_reviewed_at"])
+    return redirect("flashcards")
 
 
 @login_required
@@ -418,3 +445,79 @@ def profile(request):
             messages.success(request, "Your profile has been updated.")
             return redirect("profile")
     return render(request, "core/profile.html", {"profile": profile_obj})
+
+
+@login_required
+def exams(request):
+    if request.method == "POST":
+        title, subject = request.POST.get("title", "").strip(), request.POST.get("subject", "").strip()
+        exam_date = parse_date(request.POST.get("exam_date", "").strip())
+        if title and subject and exam_date and exam_date >= timezone.localdate():
+            exam = Exam.objects.create(user=request.user, title=title[:160], subject=subject[:80], exam_date=exam_date)
+            CalendarEvent.objects.create(user=request.user, title=f"{subject}: {title}", event_date=exam_date, details="Exam date")
+            SyllabusTopic.objects.bulk_create([
+                SyllabusTopic(exam=exam, title=line.strip()[:160])
+                for line in request.POST.get("topics", "").splitlines() if line.strip()
+            ])
+            return redirect("exams")
+        messages.error(request, "Enter an exam name, subject and a date today or later.")
+    return render(request, "core/exams.html", {
+        "exams": Exam.objects.filter(user=request.user).prefetch_related("topics"),
+        "today": timezone.localdate(),
+    })
+
+
+@login_required
+@require_POST
+def toggle_syllabus_topic(request, topic_id):
+    topic = get_object_or_404(SyllabusTopic, pk=topic_id, exam__user=request.user)
+    topic.is_completed = not topic.is_completed
+    topic.save(update_fields=["is_completed"])
+    return redirect("exams")
+
+
+@login_required
+def notes(request):
+    query = request.GET.get("q", "").strip()
+    notes_qs = StudyNote.objects.filter(user=request.user)
+    if query:
+        notes_qs = notes_qs.filter(Q(title__icontains=query) | Q(subject__icontains=query) | Q(content__icontains=query))
+    editing = get_object_or_404(StudyNote, pk=request.GET.get("edit"), user=request.user) if request.GET.get("edit") else None
+    if request.method == "POST":
+        note_id = request.POST.get("note_id")
+        title, content = request.POST.get("title", "").strip(), request.POST.get("content", "").strip()
+        subject = request.POST.get("subject", "").strip()
+        if title and content:
+            if note_id:
+                note = get_object_or_404(StudyNote, pk=note_id, user=request.user)
+                note.title, note.subject, note.content = title[:160], subject[:80], content
+                note.save()
+            else:
+                StudyNote.objects.create(user=request.user, title=title[:160], subject=subject[:80], content=content)
+            return redirect("notes")
+        messages.error(request, "A note needs a title and some content.")
+    return render(request, "core/notes.html", {"notes": notes_qs, "query": query, "editing": editing})
+
+
+@login_required
+@require_POST
+def delete_note(request, note_id):
+    get_object_or_404(StudyNote, pk=note_id, user=request.user).delete()
+    return redirect("notes")
+
+
+@login_required
+def study_settings(request):
+    profile = ensure_study_profile(request.user)
+    if request.method == "POST":
+        try:
+            goal = int(request.POST.get("daily_goal_minutes", "60"))
+        except (TypeError, ValueError):
+            goal = 0
+        if 15 <= goal <= 600:
+            profile.daily_goal_minutes = goal
+            profile.save(update_fields=["daily_goal_minutes"])
+            messages.success(request, "Your daily study goal has been saved.")
+            return redirect("study_settings")
+        messages.error(request, "Choose a daily goal between 15 and 600 minutes.")
+    return render(request, "core/study_settings.html", {"profile": profile})
