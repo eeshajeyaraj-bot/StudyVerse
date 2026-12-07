@@ -306,6 +306,8 @@ def analytics(request):
         minutes = sum(item.duration_minutes for item in sessions.filter(ended_at__date=day))
         weekly_data.append({"label": day.strftime("%a"), "date": day, "minutes": minutes})
     weekly_max = max([item["minutes"] for item in weekly_data] + [1])
+    for item in weekly_data:
+        item["bar_height"] = max(3, round(item["minutes"] / weekly_max * 125))
     due_subjects = Flashcard.objects.filter(user=request.user, due_date__lte=today).values("subject").annotate(total=Count("id")).order_by("-total")[:5]
     return render(request, "core/analytics.html", {
         "session_count": sessions.count(), "total_minutes": total_minutes,
