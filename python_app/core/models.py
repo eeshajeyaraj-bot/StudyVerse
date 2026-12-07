@@ -9,6 +9,9 @@ class StudyProfile(models.Model):
     avatar_emoji = models.CharField(max_length=12, default="📚")
     status = models.CharField(max_length=40, default="Available")
     daily_goal_minutes = models.PositiveSmallIntegerField(default=60)
+    streak_count = models.PositiveIntegerField(default=0)
+    last_study_date = models.DateField(null=True, blank=True)
+    grace_day_available = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     def __str__(self):
@@ -154,6 +157,7 @@ class SyllabusTopic(models.Model):
     exam = models.ForeignKey(Exam, on_delete=models.CASCADE, related_name="topics")
     title = models.CharField(max_length=160)
     is_completed = models.BooleanField(default=False)
+    study_task = models.OneToOneField(StudyTask, null=True, blank=True, on_delete=models.SET_NULL, related_name="syllabus_topic")
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
