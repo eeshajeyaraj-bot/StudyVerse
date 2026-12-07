@@ -51,6 +51,15 @@ class StudyChatConsumer(AsyncJsonWebsocketConsumer):
             await self.channel_layer.group_discard(self.group_name, self.channel_name)
 
     async def chat_event(self, event):
+        # Re-check permissions for every broadcast so revoked memberships/friendships
+        # stop receiving new messages without waiting for a reconnect.
+        allowed = await (
+            self.can_access_room() if self.chat_type == "room"
+            else self.can_access_direct_chat()
+        )
+        if not allowed:
+            await self.close()
+            return
         await self.send_json(event["payload"])
 
     async def receive_json(self, content, **kwargs):
