@@ -127,7 +127,6 @@ def rooms(request):
 @login_required
 def room_detail(request, room_id):
     room = get_object_or_404(StudyRoom, pk=room_id)
-    RoomMembership.objects.get_or_create(room=room, user=request.user)
     is_member = RoomMembership.objects.filter(room=room, user=request.user).exists()
     if request.method == "POST" and not is_member:
         if request.POST.get("action") == "join":
