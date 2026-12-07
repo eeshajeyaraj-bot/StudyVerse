@@ -1,5 +1,6 @@
 from django.conf import settings
 from django.db import models
+from django.utils import timezone
 
 class StudyProfile(models.Model):
     user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="study_profile")
@@ -7,6 +8,7 @@ class StudyProfile(models.Model):
     username = models.SlugField(max_length=30, unique=True)
     avatar_emoji = models.CharField(max_length=12, default="📚")
     status = models.CharField(max_length=40, default="Available")
+    daily_goal_minutes = models.PositiveSmallIntegerField(default=60)
     created_at = models.DateTimeField(auto_now_add=True)
 
     def __str__(self):
@@ -84,10 +86,14 @@ class Flashcard(models.Model):
     subject = models.CharField(max_length=80, blank=True)
     question = models.TextField()
     answer = models.TextField()
+    due_date = models.DateField(default=timezone.localdate)
+    interval_days = models.PositiveSmallIntegerField(default=0)
+    repetitions = models.PositiveSmallIntegerField(default=0)
+    last_reviewed_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
-        ordering = ["-created_at"]
+        ordering = ["due_date", "-created_at"]
 
 class StudyNotification(models.Model):
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="study_notifications")
@@ -128,3 +134,45 @@ class DirectMessage(models.Model):
 
     def __str__(self):
         return f"Message from {self.sender} to {self.recipient}"
+
+
+class Exam(models.Model):
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="study_exams")
+    title = models.CharField(max_length=160)
+    subject = models.CharField(max_length=80)
+    exam_date = models.DateField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["exam_date", "title"]
+
+    def __str__(self):
+        return f"{self.subject}: {self.title}"
+
+
+class SyllabusTopic(models.Model):
+    exam = models.ForeignKey(Exam, on_delete=models.CASCADE, related_name="topics")
+    title = models.CharField(max_length=160)
+    is_completed = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["is_completed", "created_at"]
+
+    def __str__(self):
+        return self.title
+
+
+class StudyNote(models.Model):
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="study_notes")
+    subject = models.CharField(max_length=80, blank=True)
+    title = models.CharField(max_length=160)
+    content = models.TextField()
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-updated_at"]
+
+    def __str__(self):
+        return self.title
