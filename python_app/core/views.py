@@ -93,6 +93,7 @@ def dashboard(request):
         "active_session": active_session,
         "friend_count": FriendRequest.objects.filter(Q(from_user=request.user) | Q(to_user=request.user), status="accepted").count(),
         "today_minutes": today_minutes, "daily_goal": profile.daily_goal_minutes,
+        "streak_count": profile.streak_count, "grace_day_available": profile.grace_day_available,
         "goal_percent": min(100, round(today_minutes / max(profile.daily_goal_minutes, 1) * 100)),
         "next_exam": next_exam,
         "due_cards": Flashcard.objects.filter(user=request.user, due_date__lte=today).count(),
@@ -214,6 +215,22 @@ def stop_timer(request):
     active_session = get_object_or_404(StudySession, user=request.user, ended_at__isnull=True)
     active_session.ended_at = timezone.now()
     active_session.save(update_fields=["ended_at"])
+    if active_session.duration_minutes >= 1:
+        profile = ensure_study_profile(request.user)
+        today, previous = timezone.localdate(), profile.last_study_date
+        if previous != today:
+            if previous == today - timezone.timedelta(days=1):
+                profile.streak_count += 1
+            elif previous == today - timezone.timedelta(days=2) and profile.grace_day_available:
+                profile.streak_count += 1
+                profile.grace_day_available = False
+            else:
+                profile.streak_count = 1
+                profile.grace_day_available = True
+            profile.last_study_date = today
+            if profile.streak_count and profile.streak_count % 7 == 0:
+                profile.grace_day_available = True
+            profile.save(update_fields=["streak_count", "last_study_date", "grace_day_available"])
     return redirect("timer")
 
 
@@ -456,10 +473,17 @@ def exams(request):
         if title and subject and exam_date and exam_date >= timezone.localdate():
             exam = Exam.objects.create(user=request.user, title=title[:160], subject=subject[:80], exam_date=exam_date)
             CalendarEvent.objects.create(user=request.user, title=f"{subject}: {title}", event_date=exam_date, details="Exam date")
-            SyllabusTopic.objects.bulk_create([
-                SyllabusTopic(exam=exam, title=line.strip()[:160])
-                for line in request.POST.get("topics", "").splitlines() if line.strip()
-            ])
+            topic_titles = [line.strip()[:160] for line in request.POST.get("topics", "").splitlines() if line.strip()]
+            days_available = max(0, (exam_date - timezone.localdate()).days)
+            for index, topic_title in enumerate(topic_titles):
+                topic = SyllabusTopic.objects.create(exam=exam, title=topic_title)
+                scheduled_day = timezone.localdate() + timezone.timedelta(days=(days_available * (index + 1)) // max(len(topic_titles), 1))
+                task = StudyTask.objects.create(
+                    user=request.user, title=f"Study: {topic_title}", subject=subject[:80],
+                    due_date=scheduled_day, priority="medium",
+                )
+                topic.study_task = task
+                topic.save(update_fields=["study_task"])
             return redirect("exams")
         messages.error(request, "Enter an exam name, subject and a date today or later.")
     return render(request, "core/exams.html", {
@@ -474,6 +498,8 @@ def toggle_syllabus_topic(request, topic_id):
     topic = get_object_or_404(SyllabusTopic, pk=topic_id, exam__user=request.user)
     topic.is_completed = not topic.is_completed
     topic.save(update_fields=["is_completed"])
+    if topic.study_task_id:
+        StudyTask.objects.filter(pk=topic.study_task_id, user=request.user).update(is_completed=topic.is_completed)
     return redirect("exams")
 
 
