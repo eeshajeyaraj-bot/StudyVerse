@@ -34,22 +34,22 @@ Voice recording requires microphone permission and a secure browser context (loc
 - Signup, login and logout using Django authentication
 - Server-side sessions, password hashing and CSRF-protected forms
 - User study profiles with editable display name, avatar emoji and status
-- Study rooms, memberships and room messages
+- Study rooms with explicit join actions, membership-protected messages and attachments
 - Personal tasks with due dates, priorities and completion state
 - Study timer sessions with start/finish and stored duration
 - Calendar events and personal flashcards
 - Notifications list and mark-as-read action
 - Basic analytics calculated from saved sessions and tasks
-- Friend search, friend requests, accept/decline and private one-to-one messages
+- Friend search, friend requests, accept/decline/retry and private one-to-one messages
 - Private room and direct-message attachments: images, videos, audio and common documents
 - Browser voice recording using MediaRecorder; recordings are sent as audio attachments
-- WebSocket live updates for room and direct messages
+- WebSocket live updates for room and direct messages, with membership/friendship checks repeated before each delivered event
 - Protected attachment delivery: downloads require room membership or being a participant in the accepted-friend conversation
 - Upload extension/MIME checks and a 25 MB per-file limit
 - Django admin registration for project models
 
 ## Production configuration notes
-- Set `DJANGO_SECRET_KEY`, `DJANGO_DEBUG=0`, `DJANGO_ALLOWED_HOSTS`, and `DATABASE_URL`.
+- Set `DJANGO_SECRET_KEY`, `DJANGO_DEBUG=0`, `DJANGO_ALLOWED_HOSTS`, and `DATABASE_URL`. Production mode refuses to start without a secret key and enables secure session/CSRF cookies and HTTPS redirect by default; only disable the redirect when your hosting proxy handles HTTPS correctly.
 - Set `REDIS_URL` to a Redis connection URL for WebSocket updates across multiple application workers. Without it, the in-memory channel layer is for local development only.
 - Configure a production ASGI server and HTTPS/WSS. Microphone access requires localhost or HTTPS.
 - `private_media/` stores uploaded files locally in development. For production, use private object storage or a protected persistent volume, with backups and access controls. Do not expose this folder as a public static directory.
