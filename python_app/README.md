@@ -40,7 +40,9 @@ Voice recording requires microphone permission and a secure browser context (loc
 - Calendar events and personal flashcards with due dates, review ratings and spaced-repetition intervals
 - Exam planner with exam dates, syllabus topics, topic completion and calendar integration
 - Private subject notes with create, edit, delete and full-text keyword search
-- Daily study goal, today progress summary and browser-persisted dark mode
+- Daily study goal, today progress summary, forgiving one-day study streak and browser-persisted dark mode
+- Weekly study-time chart, syllabus completion count and due-flashcard summary
+- Exam syllabus topics automatically scheduled as dated study tasks
 - Responsive shared layout and student-first dashboard with quick-start actions
 - Notifications list and mark-as-read action
 - Basic analytics calculated from saved sessions and tasks
@@ -67,7 +69,7 @@ Voice recording requires microphone permission and a secure browser context (loc
 - File previews, upload progress and media management/deletion
 - Richer privacy, account and appearance settings
 - More complete notifications and preferences
-- Forgiving streak tracking and richer weekly analytics charts
+- More advanced analytics filters and comparison views
 - Exam-plan editing and automatic daily task breakdown from syllabus
 - Calendar editing/deletion and richer views
 - Flashcard decks, import/export and more advanced review scheduling
