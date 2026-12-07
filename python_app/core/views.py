@@ -8,7 +8,7 @@ from django.contrib import messages
 from django.contrib.auth import login, get_user_model
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.forms import UserCreationForm
-from django.db.models import Q
+from django.db.models import Q, Count
 from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -297,12 +297,23 @@ def notifications(request):
 
 @login_required
 def analytics(request):
+    today = timezone.localdate()
     sessions = StudySession.objects.filter(user=request.user, ended_at__isnull=False)
     total_minutes = sum(session.duration_minutes for session in sessions)
+    weekly_data = []
+    for offset in range(6, -1, -1):
+        day = today - timezone.timedelta(days=offset)
+        minutes = sum(item.duration_minutes for item in sessions.filter(ended_at__date=day))
+        weekly_data.append({"label": day.strftime("%a"), "date": day, "minutes": minutes})
+    weekly_max = max([item["minutes"] for item in weekly_data] + [1])
+    due_subjects = Flashcard.objects.filter(user=request.user, due_date__lte=today).values("subject").annotate(total=Count("id")).order_by("-total")[:5]
     return render(request, "core/analytics.html", {
         "session_count": sessions.count(), "total_minutes": total_minutes,
         "completed_tasks": StudyTask.objects.filter(user=request.user, is_completed=True).count(),
         "pending_tasks": StudyTask.objects.filter(user=request.user, is_completed=False).count(),
+        "weekly_data": weekly_data, "weekly_max": weekly_max,
+        "topics_completed": SyllabusTopic.objects.filter(exam__user=request.user, is_completed=True).count(),
+        "due_subjects": due_subjects,
     })
 
 
