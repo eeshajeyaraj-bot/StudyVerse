@@ -7,7 +7,7 @@ from django.test import TestCase, override_settings
 from django.urls import reverse
 
 from django.utils import timezone
-from .models import (CalendarEvent, DirectMessage, Exam, Flashcard, FriendRequest, RoomMembership, RoomMessage, StudyNote, StudyProfile, StudyRoom, SyllabusTopic)
+from .models import (CalendarEvent, DirectMessage, Exam, Flashcard, FriendRequest, RoomMembership, RoomMessage, StudyNote, StudyProfile, StudyRoom, StudyTask, SyllabusTopic)
 
 User = get_user_model()
 
@@ -164,6 +164,7 @@ class StudentToolsTests(TestCase):
         self.assertRedirects(response, reverse("exams"))
         exam = Exam.objects.get(user=self.user)
         self.assertEqual(exam.topics.count(), 3)
+        self.assertEqual(StudyTask.objects.filter(user=self.user, subject="Physics").count(), 3)
         self.assertTrue(CalendarEvent.objects.filter(user=self.user, event_date=exam_day).exists())
 
     def test_flashcard_review_schedules_next_review(self):
@@ -187,3 +188,22 @@ class StudentToolsTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.user.study_profile.refresh_from_db()
         self.assertEqual(self.user.study_profile.daily_goal_minutes, 60)
+
+    def test_completed_study_session_updates_streak(self):
+        from django.utils import timezone
+        from .models import StudySession
+        session = StudySession.objects.create(
+            user=self.user, subject="Math",
+            started_at=timezone.now() - timezone.timedelta(minutes=10),
+        )
+        response = self.client.post(reverse("stop_timer")) if False else None
+        session.ended_at = timezone.now()
+        session.save(update_fields=["ended_at"])
+        profile = self.user.study_profile
+        today = timezone.localdate()
+        profile.last_study_date = today - timezone.timedelta(days=1)
+        profile.streak_count = 3
+        profile.save()
+        self.client.post(reverse("stop_timer"))
+        profile.refresh_from_db()
+        self.assertEqual(profile.streak_count, 4)
