@@ -128,7 +128,13 @@ def rooms(request):
 def room_detail(request, room_id):
     room = get_object_or_404(StudyRoom, pk=room_id)
     RoomMembership.objects.get_or_create(room=room, user=request.user)
-    if request.method == "POST":
+    is_member = RoomMembership.objects.filter(room=room, user=request.user).exists()
+    if request.method == "POST" and not is_member:
+        if request.POST.get("action") == "join":
+            RoomMembership.objects.get_or_create(room=room, user=request.user)
+            return redirect("room_detail", room_id=room.pk)
+        raise Http404
+    if request.method == "POST" and is_member:
         body = request.POST.get("body", "").strip()
         upload = request.FILES.get("attachment")
         try:
@@ -151,7 +157,8 @@ def room_detail(request, room_id):
             messages.error(request, str(error))
     return render(request, "core/room_detail.html", {
         "room": room,
-        "messages_list": room.messages.select_related("sender").all(),
+        "is_member": is_member,
+        "messages_list": room.messages.select_related("sender").all() if is_member else [],
     })
 
 
@@ -159,15 +166,19 @@ def room_detail(request, room_id):
 def tasks(request):
     if request.method == "POST":
         title = request.POST.get("title", "").strip()
-        if title:
+        due_date_value = request.POST.get("due_date", "").strip()
+        due_date = parse_date(due_date_value) if due_date_value else None
+        priority = request.POST.get("priority", "medium")
+        allowed_priorities = {choice[0] for choice in StudyTask.PRIORITIES}
+        if title and (not due_date_value or due_date) and priority in allowed_priorities:
             StudyTask.objects.create(
                 user=request.user, title=title[:160],
                 subject=request.POST.get("subject", "").strip()[:80],
-                due_date=request.POST.get("due_date") or None,
-                priority=request.POST.get("priority", "medium"),
+                due_date=due_date,
+                priority=priority,
             )
             return redirect("tasks")
-        messages.error(request, "Enter a task title.")
+        messages.error(request, "Enter a task title, a valid due date and a valid priority.")
     return render(request, "core/tasks.html", {"tasks": StudyTask.objects.filter(user=request.user)})
 
 
@@ -213,7 +224,7 @@ def calendar(request):
             return redirect("calendar")
         messages.error(request, "Enter a valid event title and date.")
     return render(request, "core/calendar.html", {
-        "events": CalendarEvent.objects.filter(user=request.user, event_date__gte=date.today()),
+        "events": CalendarEvent.objects.filter(user=request.user, event_date__gte=timezone.localdate()),
     })
 
 
@@ -275,10 +286,14 @@ def friends(request):
         ).exists():
             messages.info(request, "A friend request is already waiting.")
         else:
-            previous = FriendRequest.objects.filter(from_user=request.user, to_user=target).first()
+            previous = FriendRequest.objects.filter(
+                Q(from_user=request.user, to_user=target) | Q(from_user=target, to_user=request.user)
+            ).first()
             if previous:
+                previous.from_user = request.user
+                previous.to_user = target
                 previous.status = "pending"
-                previous.save(update_fields=["status", "updated_at"])
+                previous.save(update_fields=["from_user", "to_user", "status", "updated_at"])
             else:
                 FriendRequest.objects.create(from_user=request.user, to_user=target)
             StudyNotification.objects.create(user=target, message=f"{request.user.username} sent you a friend request.")
