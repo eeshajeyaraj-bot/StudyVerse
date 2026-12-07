@@ -38,5 +38,7 @@ jobs:
         run: python manage.py migrate --noinput
       - name: Run Django system checks
         run: python manage.py check
+      - name: Verify static assets
+        run: python manage.py collectstatic --noinput
       - name: Run automated tests
         run: python manage.py test core --verbosity 2
