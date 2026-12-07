@@ -159,7 +159,7 @@ class StudentToolsTests(TestCase):
         exam_day = timezone.localdate() + timezone.timedelta(days=20)
         response = self.client.post(reverse("exams"), {
             "title": "Semester exam", "subject": "Physics", "exam_date": exam_day.isoformat(),
-            "topics": "Motion\\nWaves\\nOptics",
+            "topics": "Motion\nWaves\nOptics",
         })
         self.assertRedirects(response, reverse("exams"))
         exam = Exam.objects.get(user=self.user)
