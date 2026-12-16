@@ -13,8 +13,7 @@ This Django implementation is being developed alongside the existing React/Supab
 1. Open a terminal in the `python_app` folder.
 2. Create and activate a virtual environment.
 3. Install dependencies: `pip install -r requirements.txt`
-4. Generate database migrations: `python manage.py makemigrations core`
-5. Apply migrations: `python manage.py migrate`
+4. Apply committed migrations: `python manage.py migrate`
 6. Create an admin account: `python manage.py createsuperuser`
 7. Start the ASGI-enabled development server: `python manage.py runserver`
 
