@@ -130,7 +130,6 @@ class Migration(migrations.Migration):
                 ("description", models.TextField(blank=True)),
                 ("created_at", models.DateTimeField(auto_now_add=True)),
                 ("created_by", models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name="created_study_rooms", to=settings.AUTH_USER_MODEL)),
-                ("members", models.ManyToManyField(related_name="study_rooms", through="core.RoomMembership", to=settings.AUTH_USER_MODEL)),
             ],
         ),
         migrations.CreateModel(
@@ -167,6 +166,11 @@ class Migration(migrations.Migration):
                 ("user", models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, to=settings.AUTH_USER_MODEL)),
             ],
             options={"constraints": [models.UniqueConstraint(fields=("room", "user"), name="unique_room_member")]},
+        ),
+        migrations.AddField(
+            model_name="studyroom",
+            name="members",
+            field=models.ManyToManyField(related_name="study_rooms", through="core.RoomMembership", to=settings.AUTH_USER_MODEL),
         ),
         migrations.CreateModel(
             name="RoomMessage",
