@@ -14,8 +14,8 @@ This Django implementation is being developed alongside the existing React/Supab
 2. Create and activate a virtual environment.
 3. Install dependencies: `pip install -r requirements.txt`
 4. Apply committed migrations: `python manage.py migrate`
-6. Create an admin account: `python manage.py createsuperuser`
-7. Start the ASGI-enabled development server: `python manage.py runserver`
+5. Create an admin account: `python manage.py createsuperuser`
+6. Start the ASGI-enabled development server: `python manage.py runserver`
 
 Open `http://127.0.0.1:8000/`.
 
@@ -25,7 +25,7 @@ From the `python_app` folder, run:
 python manage.py check
 python manage.py test core
 ```
-The GitHub Actions workflow also runs migration generation, database migrations, Django checks and the core test suite on pushes to `python-rebuild`.
+The GitHub Actions workflow verifies that model changes have committed migrations, applies those migrations, runs Django checks, collects static assets, and runs the core test suite against SQLite and PostgreSQL.
 
 Voice recording requires microphone permission and a secure browser context (localhost or HTTPS).
 
