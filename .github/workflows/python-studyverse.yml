@@ -16,6 +16,26 @@ on:
 jobs:
   django-checks:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        database: [sqlite, postgres]
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: studyverse_test
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d studyverse_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: ${{ matrix.database == 'postgres' && 'postgres://postgres:postgres@127.0.0.1:5432/studyverse_test' || '' }}
     defaults:
       run:
         working-directory: python_app
@@ -32,9 +52,9 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
-      - name: Generate development migrations
-        run: python manage.py makemigrations core
-      - name: Apply migrations
+      - name: Verify migrations are committed
+        run: python manage.py makemigrations --check --dry-run
+      - name: Apply tracked migrations
         run: python manage.py migrate --noinput
       - name: Run Django system checks
         run: python manage.py check
