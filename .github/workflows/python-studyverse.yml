@@ -36,7 +36,7 @@ jobs:
           --health-retries 5
     env:
       DATABASE_URL: ${{ matrix.database == 'postgres' && 'postgres://postgres:postgres@127.0.0.1:5432/studyverse_test' || '' }}
-      DJANGO_SQLITE_NAME: ${{ runner.temp }}/studyverse-clean.sqlite3
+      DJANGO_SQLITE_NAME: .ci-studyverse.sqlite3
     defaults:
       run:
         working-directory: python_app
