@@ -3,11 +3,13 @@ from pathlib import Path
 
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.db import IntegrityError, connection, transaction
+from django.db.migrations.loader import MigrationLoader
 from django.test import TestCase, override_settings
 from django.urls import reverse
 
 from django.utils import timezone
-from .models import (CalendarEvent, DirectMessage, Exam, Flashcard, FriendRequest, RoomMembership, RoomMessage, StudyNote, StudyProfile, StudyRoom, StudyTask, SyllabusTopic)
+from .models import (CalendarEvent, DirectMessage, Exam, Flashcard, FriendRequest, RoomMembership, RoomMessage, StudyNote, StudyNotification, StudyProfile, StudyRoom, StudyTask, SyllabusTopic)
 
 User = get_user_model()
 
@@ -222,3 +224,174 @@ class StudentToolsTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Last 7 days")
         self.assertContains(response, "35")
+
+
+class AuthenticationAndOwnershipTests(TestCase):
+    def setUp(self):
+        self.alice = User.objects.create_user(username="alice_owner", password="Strong-Passphrase!2026")
+        self.bob = User.objects.create_user(username="bob_owner", password="Strong-Passphrase!2026")
+        StudyProfile.objects.create(user=self.alice, username="alice-owner")
+        StudyProfile.objects.create(user=self.bob, username="bob-owner")
+
+    def test_signup_creates_user_profile_and_authenticated_session(self):
+        response = self.client.post(reverse("signup"), {
+            "username": "fresh_student",
+            "password1": "Unrelated-Long-Passphrase!2026",
+            "password2": "Unrelated-Long-Passphrase!2026",
+        })
+        self.assertRedirects(response, reverse("dashboard"))
+        user = User.objects.get(username="fresh_student")
+        self.assertTrue(StudyProfile.objects.filter(user=user).exists())
+        self.assertEqual(self.client.get(reverse("dashboard")).status_code, 200)
+
+    def test_login_and_logout_use_django_session_authentication(self):
+        response = self.client.post(reverse("login"), {
+            "username": "alice_owner",
+            "password": "Strong-Passphrase!2026",
+        })
+        self.assertRedirects(response, reverse("dashboard"))
+        self.assertEqual(self.client.get(reverse("dashboard")).status_code, 200)
+
+        response = self.client.post(reverse("logout"))
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(self.client.get(reverse("dashboard")).status_code, 302)
+
+    def test_task_creation_is_scoped_and_other_users_cannot_toggle_it(self):
+        self.client.force_login(self.alice)
+        response = self.client.post(reverse("tasks"), {
+            "title": "Alice private task", "subject": "Math", "priority": "high",
+        })
+        self.assertRedirects(response, reverse("tasks"))
+        task = StudyTask.objects.get(user=self.alice, title="Alice private task")
+
+        self.client.force_login(self.bob)
+        response = self.client.get(reverse("tasks"))
+        self.assertNotContains(response, "Alice private task")
+        self.assertEqual(self.client.post(reverse("toggle_task", args=[task.pk])).status_code, 404)
+        task.refresh_from_db()
+        self.assertFalse(task.is_completed)
+
+    def test_calendar_and_exam_data_are_not_visible_to_another_user(self):
+        event = CalendarEvent.objects.create(
+            user=self.alice, title="Alice private calendar event",
+            event_date=timezone.localdate() + timezone.timedelta(days=3),
+        )
+        exam = Exam.objects.create(
+            user=self.alice, title="Alice private exam", subject="Physics",
+            exam_date=timezone.localdate() + timezone.timedelta(days=5),
+        )
+        self.client.force_login(self.bob)
+        self.assertNotContains(self.client.get(reverse("calendar")), event.title)
+        self.assertNotContains(self.client.get(reverse("exams")), exam.title)
+
+    def test_calendar_event_creation_persists_for_owning_user(self):
+        self.client.force_login(self.alice)
+        event_day = timezone.localdate() + timezone.timedelta(days=2)
+        response = self.client.post(reverse("calendar"), {
+            "title": "Revision session", "event_date": event_day.isoformat(),
+            "details": "Prepare chapters 1 and 2",
+        })
+        self.assertRedirects(response, reverse("calendar"))
+        self.assertTrue(CalendarEvent.objects.filter(
+            user=self.alice, title="Revision session", event_date=event_day,
+        ).exists())
+
+    def test_flashcard_isolation_and_review_persistence(self):
+        card = Flashcard.objects.create(user=self.alice, question="Q", answer="A")
+        self.client.force_login(self.bob)
+        self.assertEqual(self.client.post(
+            reverse("review_flashcard", args=[card.pk]), {"rating": "good"},
+        ).status_code, 404)
+        card.refresh_from_db()
+        self.assertEqual(card.repetitions, 0)
+
+        self.client.force_login(self.alice)
+        response = self.client.post(reverse("review_flashcard", args=[card.pk]), {"rating": "good"})
+        self.assertRedirects(response, reverse("flashcards"))
+        card.refresh_from_db()
+        self.assertEqual(card.repetitions, 1)
+        self.assertEqual(card.interval_days, 4)
+        self.assertEqual(card.due_date, timezone.localdate() + timezone.timedelta(days=4))
+        self.assertIsNotNone(card.last_reviewed_at)
+
+    def test_exam_topics_and_generated_tasks_are_owned_by_exam_owner(self):
+        exam_day = timezone.localdate() + timezone.timedelta(days=12)
+        self.client.force_login(self.alice)
+        response = self.client.post(reverse("exams"), {
+            "title": "Chemistry exam", "subject": "Chemistry",
+            "exam_date": exam_day.isoformat(), "topics": "Atomic structure\nBonding",
+        })
+        self.assertRedirects(response, reverse("exams"))
+        exam = Exam.objects.get(user=self.alice, title="Chemistry exam")
+        self.assertEqual(exam.topics.count(), 2)
+        self.assertEqual(StudyTask.objects.filter(user=self.alice, subject="Chemistry").count(), 2)
+        self.assertTrue(CalendarEvent.objects.filter(
+            user=self.alice, title="Chemistry: Chemistry exam", event_date=exam_day,
+        ).exists())
+
+        self.client.force_login(self.bob)
+        topic = exam.topics.first()
+        self.assertEqual(self.client.post(
+            reverse("toggle_syllabus_topic", args=[topic.pk]),
+        ).status_code, 404)
+
+    def test_reverse_pending_friend_request_is_not_duplicated(self):
+        FriendRequest.objects.create(from_user=self.bob, to_user=self.alice, status="pending")
+        self.client.force_login(self.alice)
+        response = self.client.post(reverse("friends"), {"username": "bob_owner"})
+        self.assertRedirects(response, reverse("friends"))
+        self.assertEqual(FriendRequest.objects.count(), 1)
+        self.assertEqual(StudyNotification.objects.filter(user=self.bob).count(), 0)
+
+
+class DatabaseIntegrityTests(TestCase):
+    def setUp(self):
+        self.owner = User.objects.create_user(username="room_owner", password="Strong-Passphrase!2026")
+        self.member = User.objects.create_user(username="room_member", password="Strong-Passphrase!2026")
+        self.room = StudyRoom.objects.create(name="Integrity room", created_by=self.owner)
+        RoomMembership.objects.create(room=self.room, user=self.owner)
+
+    def test_room_membership_through_model_is_explicit_and_unique(self):
+        members_field = StudyRoom._meta.get_field("members")
+        self.assertIs(members_field.remote_field.through, RoomMembership)
+        self.assertTrue(self.room.members.filter(pk=self.owner.pk).exists())
+        self.assertEqual(
+            [constraint.name for constraint in RoomMembership._meta.constraints],
+            ["unique_room_member"],
+        )
+
+    def test_repeated_room_join_does_not_duplicate_membership(self):
+        self.client.force_login(self.member)
+        url = reverse("room_detail", args=[self.room.pk])
+        self.assertEqual(self.client.post(url, {"action": "join"}).status_code, 302)
+        self.assertEqual(self.client.post(url, {"action": "join"}).status_code, 302)
+        self.assertEqual(RoomMembership.objects.filter(room=self.room, user=self.member).count(), 1)
+
+    def test_database_rejects_duplicate_room_membership(self):
+        with self.assertRaises(IntegrityError):
+            with transaction.atomic():
+                RoomMembership.objects.create(room=self.room, user=self.owner)
+
+    def test_database_rejects_duplicate_friend_request_in_same_direction(self):
+        FriendRequest.objects.create(from_user=self.owner, to_user=self.member)
+        with self.assertRaises(IntegrityError):
+            with transaction.atomic():
+                FriendRequest.objects.create(from_user=self.owner, to_user=self.member)
+
+    def test_initial_migration_contains_all_fourteen_core_models(self):
+        loader = MigrationLoader(connection)
+        state = loader.project_state()
+        migrated_models = {
+            model_name for app_label, model_name in state.models
+            if app_label == "core"
+        }
+        expected_models = {
+            "studyprofile", "studyroom", "roommembership", "roommessage",
+            "study task".replace(" ", ""), "studysession", "calendarevent",
+            "flashcard", "studynotification", "friendrequest", "directmessage",
+            "exam", "syllabustopic", "studynote",
+        }
+        self.assertEqual(migrated_models, expected_models)
+        self.assertEqual(len(migrated_models), 14)
+        self.assertIn(("core", "0001_initial"), loader.applied_migrations)
+
