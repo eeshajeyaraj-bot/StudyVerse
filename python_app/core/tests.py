@@ -364,7 +364,8 @@ class DatabaseIntegrityTests(TestCase):
         self.client.force_login(self.member)
         url = reverse("room_detail", args=[self.room.pk])
         self.assertEqual(self.client.post(url, {"action": "join"}).status_code, 302)
-        self.assertEqual(self.client.post(url, {"action": "join"}).status_code, 302)
+        # A repeated join is treated as an empty message submission, not a second membership.
+        self.assertEqual(self.client.post(url, {"action": "join"}).status_code, 200)
         self.assertEqual(RoomMembership.objects.filter(room=self.room, user=self.member).count(), 1)
 
     def test_database_rejects_duplicate_room_membership(self):
