@@ -36,14 +36,15 @@ jobs:
           --health-retries 5
     env:
       DATABASE_URL: ${{ matrix.database == 'postgres' && 'postgres://postgres:postgres@127.0.0.1:5432/studyverse_test' || '' }}
+      DJANGO_SQLITE_NAME: ${{ runner.temp }}/studyverse-clean.sqlite3
     defaults:
       run:
         working-directory: python_app
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           cache: pip
@@ -54,8 +55,22 @@ jobs:
           pip install -r requirements.txt
       - name: Verify migrations are committed
         run: python manage.py makemigrations --check --dry-run
-      - name: Apply tracked migrations
+      - name: Confirm SQLite database starts clean
+        if: matrix.database == 'sqlite'
+        run: |
+          if [ -e "$DJANGO_SQLITE_NAME" ]; then
+            echo "Expected a fresh SQLite database, but the path already exists."
+            exit 1
+          fi
+      - name: Apply tracked migrations to a clean database
         run: python manage.py migrate --noinput
+      - name: Check migration state
+        run: python manage.py migrate --check
+      - name: Repeat migration safely
+        run: |
+          python manage.py migrate --noinput
+          python manage.py migrate --check
+          python manage.py makemigrations --check --dry-run
       - name: Run Django system checks
         run: python manage.py check
       - name: Verify static assets
