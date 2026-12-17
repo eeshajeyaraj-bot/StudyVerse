@@ -53,8 +53,6 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
-      - name: Verify migrations are committed
-        run: python manage.py makemigrations --check --dry-run
       - name: Confirm SQLite database starts clean
         if: matrix.database == 'sqlite'
         run: |
@@ -62,6 +60,8 @@ jobs:
             echo "Expected a fresh SQLite database, but the path already exists."
             exit 1
           fi
+      - name: Verify migrations are committed
+        run: python manage.py makemigrations --check --dry-run
       - name: Apply tracked migrations to a clean database
         run: python manage.py migrate --noinput
       - name: Check migration state
