@@ -8,6 +8,7 @@ from django.contrib import messages
 from django.contrib.auth import login, get_user_model
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.forms import UserCreationForm
+from django.db import transaction
 from django.db.models import Q, Count
 from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404, redirect, render
@@ -106,14 +107,15 @@ def signup(request):
         return redirect("dashboard")
     form = UserCreationForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
-        user = form.save()
-        base = slugify(user.username)[:25] or f"user-{user.pk}"
-        username = base
-        suffix = 1
-        while StudyProfile.objects.filter(username=username).exists():
-            username = f"{base}-{suffix}"
-            suffix += 1
-        StudyProfile.objects.create(user=user, username=username, display_name=user.username)
+        with transaction.atomic():
+            user = form.save()
+            base = slugify(user.username)[:25] or f"user-{user.pk}"
+            username = base
+            suffix = 1
+            while StudyProfile.objects.filter(username=username).exists():
+                username = f"{base}-{suffix}"
+                suffix += 1
+            StudyProfile.objects.create(user=user, username=username, display_name=user.username)
         login(request, user)
         return redirect("dashboard")
     return render(request, "registration/signup.html", {"form": form})
@@ -125,8 +127,9 @@ def rooms(request):
         name = request.POST.get("name", "").strip()
         subject = request.POST.get("subject", "").strip()
         if name:
-            room = StudyRoom.objects.create(name=name[:100], subject=subject[:80], created_by=request.user)
-            RoomMembership.objects.create(room=room, user=request.user)
+            with transaction.atomic():
+                room = StudyRoom.objects.create(name=name[:100], subject=subject[:80], created_by=request.user)
+                RoomMembership.objects.create(room=room, user=request.user)
             return redirect("room_detail", room_id=room.pk)
         messages.error(request, "Please enter a room name.")
     return render(request, "core/rooms.html", {"rooms": StudyRoom.objects.all()})
@@ -212,25 +215,30 @@ def timer(request):
 @login_required
 @require_POST
 def stop_timer(request):
-    active_session = get_object_or_404(StudySession, user=request.user, ended_at__isnull=True)
-    active_session.ended_at = timezone.now()
-    active_session.save(update_fields=["ended_at"])
-    if active_session.duration_minutes >= 1:
-        profile = ensure_study_profile(request.user)
-        today, previous = timezone.localdate(), profile.last_study_date
-        if previous != today:
-            if previous == today - timezone.timedelta(days=1):
-                profile.streak_count += 1
-            elif previous == today - timezone.timedelta(days=2) and profile.grace_day_available:
-                profile.streak_count += 1
-                profile.grace_day_available = False
-            else:
-                profile.streak_count = 1
-                profile.grace_day_available = True
-            profile.last_study_date = today
-            if profile.streak_count and profile.streak_count % 7 == 0:
-                profile.grace_day_available = True
-            profile.save(update_fields=["streak_count", "last_study_date", "grace_day_available"])
+    with transaction.atomic():
+        active_session = get_object_or_404(
+            StudySession.objects.select_for_update(),
+            user=request.user, ended_at__isnull=True,
+        )
+        active_session.ended_at = timezone.now()
+        active_session.save(update_fields=["ended_at"])
+        if active_session.duration_minutes >= 1:
+            profile = ensure_study_profile(request.user)
+            profile = StudyProfile.objects.select_for_update().get(pk=profile.pk)
+            today, previous = timezone.localdate(), profile.last_study_date
+            if previous != today:
+                if previous == today - timezone.timedelta(days=1):
+                    profile.streak_count += 1
+                elif previous == today - timezone.timedelta(days=2) and profile.grace_day_available:
+                    profile.streak_count += 1
+                    profile.grace_day_available = False
+                else:
+                    profile.streak_count = 1
+                    profile.grace_day_available = True
+                profile.last_study_date = today
+                if profile.streak_count and profile.streak_count % 7 == 0:
+                    profile.grace_day_available = True
+                profile.save(update_fields=["streak_count", "last_study_date", "grace_day_available"])
     return redirect("timer")
 
 
@@ -271,19 +279,23 @@ def flashcards(request):
 @login_required
 @require_POST
 def review_flashcard(request, card_id):
-    card = get_object_or_404(Flashcard, pk=card_id, user=request.user)
-    rating = request.POST.get("rating")
-    intervals = {"again": 1, "hard": 2, "good": 4, "easy": 7}
-    if rating not in intervals:
-        raise Http404
-    if rating == "again":
-        card.repetitions, card.interval_days = 0, 1
-    else:
-        card.repetitions += 1
-        card.interval_days = max(intervals[rating], card.interval_days * 2 if card.repetitions > 1 else intervals[rating])
-    card.due_date = timezone.localdate() + timezone.timedelta(days=card.interval_days)
-    card.last_reviewed_at = timezone.now()
-    card.save(update_fields=["repetitions", "interval_days", "due_date", "last_reviewed_at"])
+    with transaction.atomic():
+        card = get_object_or_404(
+            Flashcard.objects.select_for_update(),
+            pk=card_id, user=request.user,
+        )
+        rating = request.POST.get("rating")
+        intervals = {"again": 1, "hard": 2, "good": 4, "easy": 7}
+        if rating not in intervals:
+            raise Http404
+        if rating == "again":
+            card.repetitions, card.interval_days = 0, 1
+        else:
+            card.repetitions += 1
+            card.interval_days = max(intervals[rating], card.interval_days * 2 if card.repetitions > 1 else intervals[rating])
+        card.due_date = timezone.localdate() + timezone.timedelta(days=card.interval_days)
+        card.last_reviewed_at = timezone.now()
+        card.save(update_fields=["repetitions", "interval_days", "due_date", "last_reviewed_at"])
     return redirect("flashcards")
 
 
@@ -343,17 +355,18 @@ def friends(request):
         ).exists():
             messages.info(request, "A friend request is already waiting.")
         else:
-            previous = FriendRequest.objects.filter(
-                Q(from_user=request.user, to_user=target) | Q(from_user=target, to_user=request.user)
-            ).first()
-            if previous:
-                previous.from_user = request.user
-                previous.to_user = target
-                previous.status = "pending"
-                previous.save(update_fields=["from_user", "to_user", "status", "updated_at"])
-            else:
-                FriendRequest.objects.create(from_user=request.user, to_user=target)
-            StudyNotification.objects.create(user=target, message=f"{request.user.username} sent you a friend request.")
+            with transaction.atomic():
+                previous = FriendRequest.objects.filter(
+                    Q(from_user=request.user, to_user=target) | Q(from_user=target, to_user=request.user)
+                ).first()
+                if previous:
+                    previous.from_user = request.user
+                    previous.to_user = target
+                    previous.status = "pending"
+                    previous.save(update_fields=["from_user", "to_user", "status", "updated_at"])
+                else:
+                    FriendRequest.objects.create(from_user=request.user, to_user=target)
+                StudyNotification.objects.create(user=target, message=f"{request.user.username} sent you a friend request.")
             messages.success(request, "Friend request sent.")
         return redirect("friends")
 
@@ -373,16 +386,23 @@ def friends(request):
 @login_required
 @require_POST
 def respond_friend_request(request, request_id, response):
-    friend_request = get_object_or_404(FriendRequest, pk=request_id, to_user=request.user, status="pending")
-    if response == "accept":
-        friend_request.status = "accepted"
-        friend_request.save(update_fields=["status", "updated_at"])
-        StudyNotification.objects.create(user=friend_request.from_user, message=f"{request.user.username} accepted your friend request.")
-        messages.success(request, "Friend request accepted.")
-    elif response == "reject":
-        friend_request.status = "rejected"
-        friend_request.save(update_fields=["status", "updated_at"])
-        messages.info(request, "Friend request declined.")
+    with transaction.atomic():
+        friend_request = get_object_or_404(
+            FriendRequest.objects.select_for_update(),
+            pk=request_id, to_user=request.user, status="pending",
+        )
+        if response == "accept":
+            friend_request.status = "accepted"
+            friend_request.save(update_fields=["status", "updated_at"])
+            StudyNotification.objects.create(
+                user=friend_request.from_user,
+                message=f"{request.user.username} accepted your friend request.",
+            )
+            messages.success(request, "Friend request accepted.")
+        elif response == "reject":
+            friend_request.status = "rejected"
+            friend_request.save(update_fields=["status", "updated_at"])
+            messages.info(request, "Friend request declined.")
     return redirect("friends")
 
 
@@ -414,11 +434,12 @@ def conversation(request, user_id):
         try:
             kind, filename = inspect_upload(upload)
             if body or upload:
-                item = DirectMessage.objects.create(
-                    sender=request.user, recipient=other_user, body=body[:5000],
-                    attachment=upload, attachment_name=filename, attachment_kind=kind,
-                )
-                StudyNotification.objects.create(user=other_user, message=f"New message from {request.user.username}.")
+                with transaction.atomic():
+                    item = DirectMessage.objects.create(
+                        sender=request.user, recipient=other_user, body=body[:5000],
+                        attachment=upload, attachment_name=filename, attachment_kind=kind,
+                    )
+                    StudyNotification.objects.create(user=other_user, message=f"New message from {request.user.username}.")
                 low, high = sorted([request.user.pk, other_user.pk])
                 broadcast_chat(f"dm_{low}_{high}", {
                     "sender": request.user.username, "body": item.body,
@@ -484,19 +505,20 @@ def exams(request):
         title, subject = request.POST.get("title", "").strip(), request.POST.get("subject", "").strip()
         exam_date = parse_date(request.POST.get("exam_date", "").strip())
         if title and subject and exam_date and exam_date >= timezone.localdate():
-            exam = Exam.objects.create(user=request.user, title=title[:160], subject=subject[:80], exam_date=exam_date)
-            CalendarEvent.objects.create(user=request.user, title=f"{subject}: {title}", event_date=exam_date, details="Exam date")
-            topic_titles = [line.strip()[:160] for line in request.POST.get("topics", "").splitlines() if line.strip()]
-            days_available = max(0, (exam_date - timezone.localdate()).days)
-            for index, topic_title in enumerate(topic_titles):
-                topic = SyllabusTopic.objects.create(exam=exam, title=topic_title)
-                scheduled_day = timezone.localdate() + timezone.timedelta(days=(days_available * (index + 1)) // max(len(topic_titles), 1))
-                task = StudyTask.objects.create(
-                    user=request.user, title=f"Study: {topic_title}", subject=subject[:80],
-                    due_date=scheduled_day, priority="medium",
-                )
-                topic.study_task = task
-                topic.save(update_fields=["study_task"])
+            with transaction.atomic():
+                exam = Exam.objects.create(user=request.user, title=title[:160], subject=subject[:80], exam_date=exam_date)
+                CalendarEvent.objects.create(user=request.user, title=f"{subject}: {title}", event_date=exam_date, details="Exam date")
+                topic_titles = [line.strip()[:160] for line in request.POST.get("topics", "").splitlines() if line.strip()]
+                days_available = max(0, (exam_date - timezone.localdate()).days)
+                for index, topic_title in enumerate(topic_titles):
+                    topic = SyllabusTopic.objects.create(exam=exam, title=topic_title)
+                    scheduled_day = timezone.localdate() + timezone.timedelta(days=(days_available * (index + 1)) // max(len(topic_titles), 1))
+                    task = StudyTask.objects.create(
+                        user=request.user, title=f"Study: {topic_title}", subject=subject[:80],
+                        due_date=scheduled_day, priority="medium",
+                    )
+                    topic.study_task = task
+                    topic.save(update_fields=["study_task"])
             return redirect("exams")
         messages.error(request, "Enter an exam name, subject and a date today or later.")
     return render(request, "core/exams.html", {
@@ -508,11 +530,15 @@ def exams(request):
 @login_required
 @require_POST
 def toggle_syllabus_topic(request, topic_id):
-    topic = get_object_or_404(SyllabusTopic, pk=topic_id, exam__user=request.user)
-    topic.is_completed = not topic.is_completed
-    topic.save(update_fields=["is_completed"])
-    if topic.study_task_id:
-        StudyTask.objects.filter(pk=topic.study_task_id, user=request.user).update(is_completed=topic.is_completed)
+    with transaction.atomic():
+        topic = get_object_or_404(
+            SyllabusTopic.objects.select_for_update(),
+            pk=topic_id, exam__user=request.user,
+        )
+        topic.is_completed = not topic.is_completed
+        topic.save(update_fields=["is_completed"])
+        if topic.study_task_id:
+            StudyTask.objects.filter(pk=topic.study_task_id, user=request.user).update(is_completed=topic.is_completed)
     return redirect("exams")
 
 
