@@ -49,6 +49,7 @@ GitHub Actions runs clean-database migration checks and the automated test suite
 - Private subject notes with create, edit, delete and search
 - Daily study goals, weekly study chart and progress analytics
 - Notifications, friend requests and private one-to-one messages
+- Authenticated AI study assistant with server-side OpenAI API calls and session-based conversation history
 - WebSocket live updates with room-membership and friendship checks
 - Upload extension/MIME validation and a 25 MB file limit
 - Django admin registration for project models

@@ -33,6 +33,7 @@ See [Python application setup](python_app/README.md) for virtual-environment, da
 - Study rooms, membership controls, live room and direct chat
 - Tasks, focus sessions, calendar, exams and syllabus planning
 - Flashcards, notes, notifications and study analytics
+- Authenticated AI study assistant with server-side API-key handling
 - Protected media downloads and upload validation
 - PostgreSQL and SQLite migrations with automated CI checks
 

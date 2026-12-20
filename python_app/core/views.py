@@ -17,6 +17,7 @@ from django.utils import timezone
 from django.utils.dateparse import parse_date
 from django.utils.text import slugify
 from django.views.decorators.http import require_POST
+from .assistant import ask_study_assistant, AssistantUnavailable
 from .models import (
     CalendarEvent, DirectMessage, Exam, Flashcard, FriendRequest, RoomMembership,
     RoomMessage, StudyNote, StudyNotification, StudyProfile, StudyRoom, StudySession, StudyTask, SyllabusTopic,
@@ -587,3 +588,33 @@ def study_settings(request):
             return redirect("study_settings")
         messages.error(request, "Choose a daily goal between 15 and 600 minutes.")
     return render(request, "core/study_settings.html", {"profile": profile})
+
+
+@login_required
+def study_assistant(request):
+    history = request.session.get("study_assistant_history", [])
+    if not isinstance(history, list):
+        history = []
+
+    if request.method == "POST":
+        if request.POST.get("action") == "clear":
+            request.session.pop("study_assistant_history", None)
+            messages.success(request, "Your assistant conversation has been cleared.")
+            return redirect("study_assistant")
+
+        question = request.POST.get("message", "").strip()
+        if not question:
+            messages.error(request, "Write a question before sending it.")
+        elif len(question) > 2000:
+            messages.error(request, "Keep each question under 2,000 characters.")
+        else:
+            conversation = history[-10:] + [{"role": "user", "content": question}]
+            try:
+                reply = ask_study_assistant(conversation)
+            except AssistantUnavailable as error:
+                messages.error(request, str(error))
+            else:
+                history = conversation + [{"role": "assistant", "content": reply}]
+                request.session["study_assistant_history"] = history[-12:]
+
+    return render(request, "core/study_assistant.html", {"conversation": history})

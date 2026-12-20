@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}AI Study Assistant | StudyVerse{% endblock %}
+{% block content %}
+<section class="hero">
+  <p class="eyebrow">Study smarter</p>
+  <h1>AI Study Assistant</h1>
+  <p class="muted">Turn your questions into practical study plans, revision strategies and better habits.</p>
+</section>
+<section class="card" style="max-width:900px;margin:0 auto">
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:12px">
+    <h2>Your study conversation</h2>
+    <form method="post">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="clear">
+      <button type="submit" class="alt">Clear conversation</button>
+    </form>
+  </div>
+  <div aria-live="polite" style="display:grid;gap:12px;margin:18px 0">
+    {% for item in conversation %}
+      <article class="card" style="max-width:85%;justify-self:{% if item.role == 'user' %}end{% else %}start{% endif %};box-shadow:none">
+        <strong>{% if item.role == 'user' %}You{% else %}StudyVerse AI{% endif %}</strong>
+        <p class="note-content">{{ item.content }}</p>
+      </article>
+    {% empty %}
+      <p class="empty">Ask for a revision plan, help with study habits, or an explanation of your progress.</p>
+    {% endfor %}
+  </div>
+  <form method="post">
+    {% csrf_token %}
+    <label for="assistant-message">Your question</label>
+    <textarea id="assistant-message" name="message" maxlength="2000" required placeholder="What would you like help with?"></textarea>
+    <button type="submit">Ask StudyVerse AI</button>
+  </form>
+  <p class="muted" style="font-size:12px;margin-top:12px">Your conversation is stored in your signed-in browser session. AI replies require the server owner to configure an OpenAI API key.</p>
+</section>
+{% endblock %}
