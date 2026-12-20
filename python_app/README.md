@@ -1,81 +1,80 @@
-# StudyVerse — Python rebuild
+# StudyVerse — Python application
 
-This Django implementation is being developed alongside the existing React/Supabase application. The original application remains unchanged on `main`.
+The Django implementation is developed separately from the original React/Supabase application. The original application remains on `main`; this rebuild is developed on `python-rebuild`.
 
 ## Stack
-- Python and Django
-- PostgreSQL for deployment; SQLite is available for local first-run development
-- Django Channels for WebSocket chat
-- Redis channel layer for multi-worker deployments; local development falls back to an in-memory channel layer
+- Python 3.12 and Django 5.1+
+- PostgreSQL for deployment; SQLite for local first-run development
+- Django Channels and Redis for WebSocket chat
 - Django server-rendered HTML templates
+- WhiteNoise for collected static assets
 
-## Run locally
+## Run locally without Docker
 1. Open a terminal in the `python_app` folder.
 2. Create and activate a virtual environment.
-3. Install dependencies: `pip install -r requirements.txt`
-4. Apply committed migrations: `python manage.py migrate`
-5. Create an admin account: `python manage.py createsuperuser`
-6. Start the ASGI-enabled development server: `python manage.py runserver`
+3. Install dependencies: `pip install -r requirements.txt`.
+4. Apply migrations: `python manage.py migrate`.
+5. Create an admin account: `python manage.py createsuperuser`.
+6. Start the ASGI development server: `python manage.py runserver`.
 
-Open `http://127.0.0.1:8000/`.
+Open http://127.0.0.1:8000/.
+
+## Run the complete stack with Docker
+From the repository root:
+1. Copy `.env.example` to `.env`.
+2. Set `DJANGO_SECRET_KEY` and `POSTGRES_PASSWORD`.
+3. Run `docker compose up --build`.
+4. Open http://localhost:8000/.
+5. Create an admin account with `docker compose exec web python manage.py createsuperuser`.
 
 ## Run tests
-From the `python_app` folder, run:
+From this folder:
 ```bash
+python manage.py makemigrations --check --dry-run
+python manage.py migrate --check
 python manage.py check
 python manage.py test core
 ```
-The GitHub Actions workflow verifies that model changes have committed migrations, applies those migrations, runs Django checks, collects static assets, and runs the core test suite against SQLite and PostgreSQL.
 
-Voice recording requires microphone permission and a secure browser context (localhost or HTTPS).
+GitHub Actions runs clean-database migration checks and the automated test suite against SQLite and PostgreSQL.
 
-## Implemented so far
-- Signup, login and logout using Django authentication
-- Server-side sessions, password hashing and CSRF-protected forms
-- User study profiles with editable display name, avatar emoji and status
-- Study rooms with explicit join actions, membership-protected messages and attachments
-- Personal tasks with due dates, priorities and completion state
-- Study timer sessions with start/finish and stored duration
-- Calendar events and personal flashcards with due dates, review ratings and spaced-repetition intervals
-- Exam planner with exam dates, syllabus topics, topic completion and calendar integration
-- Private subject notes with create, edit, delete and full-text keyword search
-- Daily study goal, today progress summary, forgiving one-day study streak and browser-persisted dark mode
-- Weekly study-time chart, syllabus completion count and due-flashcard summary
-- Exam syllabus topics automatically scheduled as dated study tasks
-- Responsive shared layout and student-first dashboard with quick-start actions
-- Notifications list and mark-as-read action
-- Basic analytics calculated from saved sessions and tasks
-- Friend search, friend requests, accept/decline/retry and private one-to-one messages
-- Private room and direct-message attachments: images, videos, audio and common documents
-- Browser voice recording using MediaRecorder; recordings are sent as audio attachments
-- WebSocket live updates for room and direct messages, with membership/friendship checks repeated before each delivered event
-- Protected attachment delivery: downloads require room membership or being a participant in the accepted-friend conversation
-- Upload extension/MIME checks and a 25 MB per-file limit
+## Implemented
+- Signup, login and logout using Django authentication, server-side sessions and CSRF-protected forms
+- User study profiles, display name, avatar emoji and status
+- Study rooms, explicit membership, room messages and protected attachments
+- Personal tasks, due dates, priorities and completion state
+- Study timer sessions, stored duration and streak tracking
+- Calendar events and personal flashcards with spaced-repetition intervals
+- Exam planner, syllabus topics and generated study tasks
+- Private subject notes with create, edit, delete and search
+- Daily study goals, weekly study chart and progress analytics
+- Notifications, friend requests and private one-to-one messages
+- WebSocket live updates with room-membership and friendship checks
+- Upload extension/MIME validation and a 25 MB file limit
 - Django admin registration for project models
 
-## Production configuration notes
-- Set `DJANGO_SECRET_KEY`, `DJANGO_DEBUG=0`, `DJANGO_ALLOWED_HOSTS`, and `DATABASE_URL`. Production mode refuses to start without a secret key and enables secure session/CSRF cookies and HTTPS redirect by default; only disable the redirect when your hosting proxy handles HTTPS correctly.
-- Set `REDIS_URL` to a Redis connection URL for WebSocket updates across multiple application workers. Without it, the in-memory channel layer is for local development only.
-- Configure a production ASGI server and HTTPS/WSS. Microphone access requires localhost or HTTPS.
-- `private_media/` stores uploaded files locally in development. For production, use private object storage or a protected persistent volume, with backups and access controls. Do not expose this folder as a public static directory.
-- The upload checks validate extension, browser MIME type and file size; they are not malware scanning. Add server-side antivirus/content inspection before accepting untrusted uploads in a public production deployment.
-- Set an upload size limit at the reverse proxy as well as in Django.
+## Deployment notes
+- Docker Compose starts Django, PostgreSQL and Redis with persistent volumes.
+- The container applies migrations and collects static assets before starting Daphne.
+- Set a strong `DJANGO_SECRET_KEY`, `POSTGRES_PASSWORD`, `DJANGO_ALLOWED_HOSTS` and `DJANGO_CSRF_TRUSTED_ORIGINS` in the deployment environment.
+- The Compose file disables HTTPS redirect for local HTTP development. Enable `DJANGO_SECURE_SSL_REDIRECT=1` behind a correctly configured HTTPS reverse proxy in production.
+- Redis is required for WebSocket fan-out across multiple workers. The in-memory channel layer is only a local fallback.
+- Uploaded files are private and stored in the persistent `studyverse_media` volume. For production, use private object storage or a protected persistent volume with backups and access controls.
+- Extension and MIME checks are not malware scanning. Add antivirus/content inspection before accepting untrusted uploads publicly.
+- Do not expose `private_media/` as a public static directory.
 
-## Still to migrate or complete
-- Cloud/private object storage integration and malware scanning
-- Group chat and direct-message read receipts, typing indicators and presence
-- Better retry/reconnect handling and automated WebSocket tests
-- File previews, upload progress and media management/deletion
-- Richer privacy, account and appearance settings
-- More complete notifications and preferences
-- More advanced analytics filters and comparison views
-- Exam-plan editing and automatic daily task breakdown from syllabus
-- Calendar editing/deletion and richer views
-- Flashcard decks, import/export and more advanced review scheduling
-- Study assistant integration
-- Automated tests, deployment configuration and accessibility/UI styling
+## Remaining work
+- Cloud object storage and malware scanning
+- Read receipts, typing indicators and presence
+- WebSocket retry/reconnect and automated WebSocket tests
+- File previews, upload progress and media management
+- More complete privacy, account and appearance settings
+- Advanced analytics and study assistant integration
+- Editing/deleting calendar events and exam plans
+- Flashcard decks and import/export
+- Production deployment, backups, monitoring and accessibility review
 
 ## Data migration warning
-Existing Supabase users, profiles, rooms, messages, storage objects and policies have not been imported. The database schema and Row Level Security policies from the live Supabase project must be exported and mapped before production data is migrated. Do not delete or disable the original Supabase project during this rebuild.
+Existing Supabase users, profiles, rooms, messages, storage objects and policies have not been imported. Export and map the existing Supabase schema and data before any production cutover. Do not delete or disable the original Supabase project during the rebuild.
 
-Never commit real credentials. Do not use the development fallback secret in production.
+Never commit real credentials or use the development fallback secret in production.

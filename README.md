@@ -1,79 +1,48 @@
 # StudyVerse
 
-StudyVerse is a collaborative study workspace that brings focused study sessions, subject-based rooms, realtime chat, shared resources, and progress tracking into one place. It is designed to solve a common student problem: useful discussions, resources, and study momentum get scattered across messaging apps and separate productivity tools.
+StudyVerse is a collaborative study workspace for focused study, planning, peer learning and progress tracking.
 
-## Live Demo
+## Python application
 
-https://study-verse-sable.vercel.app
+The active Python rebuild lives in [`python_app/`](python_app/). It uses Django, PostgreSQL, Django Channels and Redis, with server-rendered templates.
 
-## Highlights
+### Run with Docker
 
-- 🔐 Supabase authentication and account-scoped profiles
-- 💬 Realtime direct and room chat
-- 📎 Image, video, audio, and file sharing
-- 📷 Browser camera capture and 🎙️ voice messages
-- 🏠 Collaborative study rooms with shared sessions
-- ⏱️ Study timer and session history
-- 🔔 Account-specific notifications
-- 👤 Profiles, nicknames, appearance, and privacy controls
-
-## Tech Stack
-
-- React 19
-- Vite
-- Supabase (Auth, Postgres, Realtime, Storage)
-- Vercel
-- ESLint
-
-## Setup
+1. Copy `.env.example` to `.env`.
+2. Set a unique `DJANGO_SECRET_KEY` and `POSTGRES_PASSWORD`.
+3. Start the services:
 
 ```bash
-git clone https://github.com/eeshajeyaraj-bot/StudyVerse.git
-cd StudyVerse
-npm install
+docker compose up --build
 ```
 
-Create a local `.env` file from `.env.example` and add your Supabase project values:
-
-```env
-VITE_SUPABASE_URL=
-VITE_SUPABASE_ANON_KEY=
-```
-
-Then run:
+4. Open http://localhost:8000/.
+5. Create an administrator:
 
 ```bash
-npm run dev
+docker compose exec web python manage.py createsuperuser
 ```
 
-For a production check:
+### Run without Docker
 
-```bash
-npm run lint
-npm run build
-```
+See [Python application setup](python_app/README.md) for virtual-environment, database and test instructions.
 
-## Chat Preview
+## Current implementation
 
-The live demo contains the current StudyVerse chat UI, including room chat and media sharing. A repository screenshot/GIF can be added to this section once a stable product screenshot is captured from the deployed build.
+- Django signup, login, logout and account-scoped profiles
+- Study rooms, membership controls, live room and direct chat
+- Tasks, focus sessions, calendar, exams and syllabus planning
+- Flashcards, notes, notifications and study analytics
+- Protected media downloads and upload validation
+- PostgreSQL and SQLite migrations with automated CI checks
 
-## Roadmap
+## Project structure
 
-- [ ] Subject-tagged room discovery and pinned resources
-- [ ] AI-assisted doubt resolution and searchable room FAQ
-- [ ] Session summaries and weekly study streaks
-- [ ] Typing indicators and online presence
-- [ ] Read receipts and unread counts
-- [ ] In-room message search
-- [ ] Room notes/resources workspace
-- [ ] Flashcards and lightweight quizzes
-- [ ] Stronger RLS coverage and membership controls
-- [ ] Email verification and abuse/rate-limit protection
+- `python_app/` — Django implementation
+- `src/`, `package.json`, `supabase/` — original React/Supabase application retained during the rebuild
+
+The Python rebuild is developed on the `python-rebuild` branch. The original `main` branch is kept separate and unchanged by this migration work.
 
 ## Security
 
-Never commit `.env` files or production credentials. The repository contains only `.env.example`; configure secrets locally and in Vercel/Supabase environments.
-
-## License
-
-This project is currently maintained as a student project and portfolio/hackathon application.
+Never commit real secrets or production database credentials. Use HTTPS in production, set `DJANGO_DEBUG=0`, configure allowed hosts and trusted origins, and use private persistent storage for uploaded files. Review [SECURITY.md](SECURITY.md) before deployment.
