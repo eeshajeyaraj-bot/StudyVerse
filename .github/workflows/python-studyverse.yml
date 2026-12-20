@@ -5,11 +5,15 @@ on:
     branches: [python-rebuild]
     paths:
       - "python_app/**"
+      - "docker-compose.yml"
+      - ".env.example"
       - ".github/workflows/python-studyverse.yml"
   pull_request:
     branches: [main]
     paths:
       - "python_app/**"
+      - "docker-compose.yml"
+      - ".env.example"
       - ".github/workflows/python-studyverse.yml"
   workflow_dispatch:
 
@@ -77,3 +81,16 @@ jobs:
         run: python manage.py collectstatic --noinput
       - name: Run automated tests
         run: python manage.py test core --verbosity 2
+
+  container-build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+      - name: Validate Docker Compose configuration
+        env:
+          DJANGO_SECRET_KEY: ci-only-secret-key-for-config-validation
+          POSTGRES_PASSWORD: ci-only-password
+        run: docker compose config --quiet
+      - name: Build Python application image
+        run: docker build --tag studyverse-python-ci ./python_app
