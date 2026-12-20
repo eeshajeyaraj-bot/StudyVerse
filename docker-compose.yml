@@ -3,8 +3,8 @@ services:
     image: postgres:16-alpine
     restart: unless-stopped
     environment:
-      POSTGRES_DB: ${POSTGRES_DB:-studyverse}
-      POSTGRES_USER: ${POSTGRES_USER:-studyverse}
+      POSTGRES_DB: studyverse
+      POSTGRES_USER: studyverse
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
     volumes:
       - postgres_data:/var/lib/postgresql/data
@@ -36,7 +36,9 @@ services:
       DJANGO_ALLOWED_HOSTS: ${DJANGO_ALLOWED_HOSTS:-localhost,127.0.0.1}
       DJANGO_CSRF_TRUSTED_ORIGINS: ${DJANGO_CSRF_TRUSTED_ORIGINS:-http://localhost:8000}
       DJANGO_SECURE_SSL_REDIRECT: ${DJANGO_SECURE_SSL_REDIRECT:-0}
-      DATABASE_URL: postgres://${POSTGRES_USER:-studyverse}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-studyverse}
+      DJANGO_SESSION_COOKIE_SECURE: ${DJANGO_SESSION_COOKIE_SECURE:-0}
+      DJANGO_CSRF_COOKIE_SECURE: ${DJANGO_CSRF_COOKIE_SECURE:-0}
+      DATABASE_URL: postgres://studyverse:${POSTGRES_PASSWORD}@db:5432/studyverse
       REDIS_URL: redis://redis:6379/0
       DJANGO_TIME_ZONE: ${DJANGO_TIME_ZONE:-Asia/Kolkata}
     ports:
